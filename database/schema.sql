@@ -156,11 +156,13 @@ CREATE TABLE IF NOT EXISTS attendance (
   subject_id VARCHAR(40)  NOT NULL,
   total      INT UNSIGNED NOT NULL DEFAULT 0,    -- classes held
   attended   INT UNSIGNED NOT NULL DEFAULT 0,
+  dl         SMALLINT UNSIGNED NOT NULL DEFAULT 0, -- duty leave: absences counted as present
+  ml         SMALLINT UNSIGNED NOT NULL DEFAULT 0, -- medical leave: the same, for illness
   position   INT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, id),
   CONSTRAINT fk_attendance_user    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_attendance_subject FOREIGN KEY (user_id, subject_id) REFERENCES subjects (user_id, id) ON DELETE CASCADE,
-  CONSTRAINT ck_attendance_counts  CHECK (attended <= total)
+  CONSTRAINT ck_attendance_counts  CHECK (attended + dl + ml <= total)
 );
 
 -- One grade per graded subject. O … B pass; E1 / E2 / E3 are the

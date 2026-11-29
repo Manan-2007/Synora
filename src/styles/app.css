@@ -2086,6 +2086,25 @@ textarea.input { min-height: 96px; resize: vertical; line-height: var(--leading-
   gap: var(--space-8);
 }
 
+/* DL and ML side by side under Held and Attended: smaller, as they
+   change rarely. On a narrow card they stack. */
+.att-card__leave {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-8) var(--space-16);
+  padding-top: var(--space-8);
+  border-top: 1px dashed var(--color-border);
+}
+
+.att-card__leave .att-step__label { cursor: help; }
+
+.att-card__leave-note {
+  margin-top: calc(-1 * var(--space-4));
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- One stepper: label, −, value, + ---- */
 
 .att-step {

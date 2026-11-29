@@ -124,6 +124,7 @@ flowchart LR
 ### 📊 Attendance calculator
 - One-tap **+ / −** per subject, and exactly how many classes you can **safely miss** or **must attend** to reach your target.
 - **"Did you attend?"**: after each class in your timetable, the dashboard asks, and so does a notification (Attended / Missed buttons). One tap updates the count, **by the hour**: a 2-hour lab counts as 2 classes, the way colleges count attendance.
+- **Duty leave (DL) and medical leave (ML)** per subject, kept apart from *Attended* as on the college portal: they count as present, so the percentage is (attended + DL + ML) ÷ held.
 - Subjects can opt out of attendance and still count towards the CGPA.
 
 </td>

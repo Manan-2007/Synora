@@ -21,7 +21,7 @@ import EmptyArt from "../components/EmptyArt.jsx";
    ========================================================= */
 
 /* Edit — the major changes: name, credits, whether it takes a register
-   at all, and a direct correction of both counts. It edits the SUBJECT,
+   at all, and a direct correction of the counts (held, attended, DL, ML). It edits the SUBJECT,
    so a rename here shows up in CGPA and the timetable too. */
 function EditSubjectForm({ subject }) {
   const close = useModalClose();
@@ -30,6 +30,8 @@ function EditSubjectForm({ subject }) {
     name: subject.name,
     total: String(row.total),
     attended: String(row.attended),
+    dl: String(row.dl || 0),
+    ml: String(row.ml || 0),
     credits: String(subject.credits || ""),
     track: subject.trackAttendance,
   });
@@ -45,6 +47,8 @@ function EditSubjectForm({ subject }) {
     const name = values.name.trim();
     const total = parseInt(values.total, 10);
     const attended = parseInt(values.attended, 10);
+    const dl = parseInt(values.dl, 10);
+    const ml = parseInt(values.ml, 10);
     const credits = parseInt(values.credits, 10);
 
     if (!name) return fail("name", "Give the subject a name.");
@@ -54,10 +58,15 @@ function EditSubjectForm({ subject }) {
     if (isNaN(total) || total < 0) return fail("total", "Enter how many classes have been held.");
     if (isNaN(attended) || attended < 0) return fail("attended", "Enter how many you attended.");
     if (attended > total) return fail("attended", "You can't attend more classes than were held.");
+    if (isNaN(dl) || dl < 0) return fail("dl", "Enter your duty leave (0 if none).");
+    if (isNaN(ml) || ml < 0) return fail("ml", "Enter your medical leave (0 if none).");
+    if (attended + dl + ml > total) {
+      return fail(dl ? "dl" : "ml", "Leave only covers classes you missed: at most " + (total - attended) + " here.");
+    }
     if (isNaN(credits) || credits < 0) return fail("credits", "Enter the subject's credit value.");
 
     store.subjects.save({ id: subject.id, name, credits, trackAttendance: values.track });
-    setCounts(subject.id, total, attended);
+    setCounts(subject.id, total, attended, dl, ml);
     close();
     toast.success("Subject updated", values.track ? name : name + " — attendance tracking is now off");
   }
@@ -85,7 +94,20 @@ function EditSubjectForm({ subject }) {
               <input className="input" type="number" min="0" id="ae-attended" {...bind("attended")} />
               <p className="field__error">{errors.attended || ""}</p>
             </div>
+            <div className={fieldClass("dl")} style={{ margin: 0 }}>
+              <label className="field__label" htmlFor="ae-dl">Duty leave (DL)</label>
+              <input className="input" type="number" min="0" id="ae-dl" {...bind("dl")} />
+              <p className="field__error">{errors.dl || ""}</p>
+            </div>
+            <div className={fieldClass("ml")} style={{ margin: 0 }}>
+              <label className="field__label" htmlFor="ae-ml">Medical leave (ML)</label>
+              <input className="input" type="number" min="0" id="ae-ml" {...bind("ml")} />
+              <p className="field__error">{errors.ml || ""}</p>
+            </div>
           </div>
+          <p className="field__hint" style={{ margin: 0 }}>
+            Classes you missed that the college counts as present. Attended stays what you sat in.
+          </p>
           <div className={fieldClass("credits")} style={{ margin: 0 }}>
             <label className="field__label" htmlFor="ae-credits">Credits</label>
             <input className="input" type="number" min="0" max="20" id="ae-credits" {...bind("credits")} />
@@ -120,17 +142,19 @@ function listPhrase(items) {
   return items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
 }
 
-/* A labelled number with a − and a + either side of it. */
-function Stepper({ subjectId, which, label, value, subjectName }) {
+/* A labelled number with a − and a + either side of it. `title` spells
+   out a short label (DL → duty leave) for the tooltip and screen readers. */
+function Stepper({ subjectId, which, label, title, value, subjectName }) {
   const labelId = "lbl-" + which + "-" + subjectId;
+  const said = (title || label).toLowerCase();
   return (
     <div className="att-step">
-      <span className="att-step__label" id={labelId}>{label}</span>
+      <span className="att-step__label" id={labelId} title={title}>{label}</span>
       <div className="att-step__controls">
-        <button type="button" className="att-step__btn" aria-label={"One fewer " + label.toLowerCase() + " for " + subjectName}
+        <button type="button" className="att-step__btn" aria-label={"One fewer " + said + " for " + subjectName}
           onClick={() => stepCount(subjectId, which, -1)}>−</button>
         <output className="att-step__value" aria-labelledby={labelId}>{value}</output>
-        <button type="button" className="att-step__btn" aria-label={"One more " + label.toLowerCase() + " for " + subjectName}
+        <button type="button" className="att-step__btn" aria-label={"One more " + said + " for " + subjectName}
           onClick={() => stepCount(subjectId, which, 1)}>+</button>
       </div>
     </div>
@@ -284,6 +308,10 @@ export default function Attendance() {
                       <div className="att-card__counts">
                         <Stepper subjectId={r.subjectId} which="held" label="Held" value={a.total} subjectName={r.subject} />
                         <Stepper subjectId={r.subjectId} which="attended" label="Attended" value={a.attended} subjectName={r.subject} />
+                        <div className="att-card__leave">
+                          <Stepper subjectId={r.subjectId} which="dl" label="DL" title="Duty leave" value={a.dl} subjectName={r.subject} />
+                          <Stepper subjectId={r.subjectId} which="ml" label="ML" title="Medical leave" value={a.ml} subjectName={r.subject} />
+                        </div>
                       </div>
 
                       <div className="att-card__pct">
@@ -292,6 +320,13 @@ export default function Attendance() {
                           {a.recorded ? a.pct.toFixed(2) + "%" : "—"}
                         </span>
                       </div>
+
+                      {a.dl + a.ml > 0 && (
+                        <p className="att-card__leave-note">
+                          {a.attended + " attended + " + [a.dl && a.dl + " DL", a.ml && a.ml + " ML"].filter(Boolean).join(" + ") +
+                            " = " + a.present + " of " + a.total + " count as present"}
+                        </p>
+                      )}
 
                       <p className="att-card__msg">{a.message}</p>
                     </article>

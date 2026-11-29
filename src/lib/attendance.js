@@ -4,11 +4,21 @@
      • below target: how many classes in a row must I attend?
      • at or above:  how many can I safely miss?
 
-   Storage holds counts only — { id, subjectId, total, attended }. */
+   Storage holds counts only — { id, subjectId, total, attended, dl, ml }.
+
+   DL (duty leave) and ML (medical leave) are classes you were absent
+   for that the college then counts as present: an event's organisers
+   grant DL, a medical certificate grants ML. As on the college portal,
+   "attended" stays what you actually sat in, the leave is kept apart,
+   and the percentage counts both:
+
+     attendance % = (attended + DL + ML) / held × 100
+
+   Leave only covers absences, so attended + DL + ML ≤ held. */
 
 import { store, profile } from "./storage.js";
-import { refresh } from "./engine.js";
-import { uid, clamp, plural, todayISO } from "./util.js";
+import { refresh, fitCounts } from "./engine.js";
+import { uid, plural, todayISO } from "./util.js";
 import { todayName } from "./timetable.js";
 import { formatRange } from "./time.js";
 
@@ -18,58 +28,66 @@ export function attendanceTarget() {
 
 export function countsFor(subjectId) {
   return store.get("attendance").find((r) => r.subjectId === subjectId) ||
-    { total: 0, attended: 0 };
+    { total: 0, attended: 0, dl: 0, ml: 0 };
 }
 
 /* The one way counts are written, so the invariants live in one place:
-     held >= 0,  0 <= attended <= held */
-export function setCounts(subjectId, held, attended) {
-  const h = Math.max(0, Math.round(Number(held) || 0));
-  const a = clamp(Math.round(Number(attended) || 0), 0, h);
+     held >= 0,  attended + DL + ML <= held
+   Leave the DL / ML arguments out to keep the ones already recorded. */
+export function setCounts(subjectId, held, attended, dl, ml) {
+  const before = countsFor(subjectId);
+  const c = fitCounts({ total: held, attended, dl: dl ?? before.dl, ml: ml ?? before.ml });
 
   store.update("attendance", (list) => {
     let row = list.find((r) => r.subjectId === subjectId);
     if (!row) {
-      row = { id: uid("att"), subjectId, total: 0, attended: 0 };
+      row = { id: uid("att"), subjectId };
       list.push(row);
     }
-    row.total = h;
-    row.attended = a;
+    Object.assign(row, c);
     return list;
   });
 
   refresh();
-  return { total: h, attended: a };
+  return c;
 }
 
-/* + / − on one count. Dropping held below attended pulls attended down
-   with it — nobody attends a class that wasn't held. */
+/* + / − on one count ("held", "attended", "dl" or "ml"). Dropping held
+   below the rest pulls them down with it (attended last), and a + that
+   would push attended + DL + ML past held does nothing — leave can only
+   cover a class you were absent for. */
 export function stepCount(subjectId, which, delta) {
-  const row = countsFor(subjectId);
-  let held = Math.max(0, Number(row.total) || 0);
-  let attended = clamp(Number(row.attended) || 0, 0, held);
-
+  const c = fitCounts(countsFor(subjectId));
   if (which === "held") {
-    held = Math.max(0, held + delta);
-    attended = Math.min(attended, held);
+    c.total = Math.max(0, c.total + delta);
+    const over = Math.max(0, c.attended + c.dl + c.ml - c.total);
+    const fromMl = Math.min(c.ml, over);
+    c.ml -= fromMl;
+    const fromDl = Math.min(c.dl, over - fromMl);
+    c.dl -= fromDl;
+    c.attended -= over - fromMl - fromDl;
   } else {
-    attended = clamp(attended + delta, 0, held);
+    const room = c.total - c.attended - c.dl - c.ml;
+    c[which] = Math.max(0, c[which] + Math.min(delta, room));
   }
-
-  setCounts(subjectId, held, attended);
+  setCounts(subjectId, c.total, c.attended, c.dl, c.ml);
 }
 
 const classes = (n) => plural(n, "class", "es");
 
 /* The maths for one subject. */
 export function analyse(row) {
-  const total = Math.max(0, Number(row.total) || 0);
-  const attended = clamp(Number(row.attended) || 0, 0, total);
+  const { total, attended: sat, dl, ml } = fitCounts(row);
+  /* Classes that count as present: the rest of the maths uses this. */
+  const attended = sat + dl + ml;
   const goal = attendanceTarget();
 
   const res = {
     total,
-    attended,
+    attended: sat,
+    dl,
+    ml,
+    present: attended,
     target: goal,
     recorded: total > 0,
     /* Guarding the divide keeps NaN and Infinity off the screen. */
@@ -157,12 +175,11 @@ export function markClass(classId, outcome, date = todayISO()) {
   if (!entry || !["attended", "missed", "cancelled"].includes(outcome)) return null;
   if (entry.lastMarked && entry.lastMarked >= date) return null;
   const hours = classHours(entry);
-  const row = countsFor(entry.subjectId);
-  let total = Number(row.total) || 0;
-  let attended = Number(row.attended) || 0;
+  const row = fitCounts(countsFor(entry.subjectId));
+  let { total, attended } = row;
   if (outcome === "attended") { total += hours; attended += hours; }
   else if (outcome === "missed") total += hours;
   store.update("timetable", (list) => list.map((c) => (c.id === classId ? { ...c, lastMarked: date } : c)));
-  const r = outcome === "cancelled" ? { total, attended } : setCounts(entry.subjectId, total, attended);
-  return { ...r, hours, pct: r.total ? (r.attended / r.total) * 100 : 0 };
+  const r = outcome === "cancelled" ? row : setCounts(entry.subjectId, total, attended);
+  return { ...r, hours, pct: r.total ? ((r.attended + r.dl + r.ml) / r.total) * 100 : 0 };
 }

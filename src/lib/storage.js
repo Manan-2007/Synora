@@ -41,7 +41,7 @@ const DEFAULTS = {
   tasks: [],
   notes: [],
   timetable: [],
-  /* [{ id, subjectId, total, attended }] — names come from "subjects". */
+  /* [{ id, subjectId, total, attended, dl, ml }] — names come from "subjects". */
   attendance: [],
   /* { subjects: [{ id, subjectId, grade }] } — the grade alone carries the
      result (O … B pass, E1 / E2 / E3 fail). */

@@ -46,10 +46,11 @@ WHERE g.grade IS NOT NULL
 GROUP BY u.username;
 
 -- 5. Attendance percentage per subject, against the user's target
-SELECT s.name AS subject, a.attended, a.total,
-       ROUND(100 * a.attended / NULLIF(a.total, 0), 1) AS percent,
+--    (duty and medical leave count as present, as on the college portal)
+SELECT s.name AS subject, a.attended, a.dl, a.ml, a.total,
+       ROUND(100 * (a.attended + a.dl + a.ml) / NULLIF(a.total, 0), 2) AS percent,
        p.target_attendance AS target,
-       IF(100 * a.attended / NULLIF(a.total, 0) >= p.target_attendance, 'OK', 'Below target') AS status
+       IF(100 * (a.attended + a.dl + a.ml) / NULLIF(a.total, 0) >= p.target_attendance, 'OK', 'Below target') AS status
 FROM attendance a
 JOIN subjects s ON s.user_id = a.user_id AND s.id = a.subject_id
 JOIN users u    ON u.id = a.user_id

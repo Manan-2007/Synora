@@ -87,7 +87,7 @@ function answerClass(classId, subject, outcome, date) {
   if (!r) return false;
   if (outcome === "cancelled") toast("Not counted", subject + " wasn't held, so attendance is unchanged.");
   else toast.success(outcome === "attended" ? "Marked present" : "Marked absent",
-    subject + " counts as " + hoursLabel(r.hours) + " · now " + r.pct.toFixed(0) + "% (" + r.attended + " of " + r.total + ").");
+    subject + " counts as " + hoursLabel(r.hours) + " · now " + r.pct.toFixed(0) + "% (" + (r.attended + r.dl + r.ml) + " of " + r.total + ").");
   return true;
 }
 

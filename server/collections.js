@@ -145,10 +145,14 @@ const LISTS = {
   },
   attendance: {
     table: "attendance", key: "id", needsSubject: true,
-    columns: ["id", "subject_id", "total", "attended", "position"],
+    columns: ["id", "subject_id", "total", "attended", "dl", "ml", "position"],
+    /* DL and ML only cover absences: attended + dl + ml ≤ total. */
     row: (a, i) => {
       const total = int(a.total);
-      return [str(a.id, 40), a.subjectId, total, Math.min(int(a.attended), total), pos(a, i)];
+      const attended = Math.min(int(a.attended), total);
+      const dl = Math.min(int(a.dl), total - attended);
+      const ml = Math.min(int(a.ml), total - attended - dl);
+      return [str(a.id, 40), a.subjectId, total, attended, Math.min(65535, dl), Math.min(65535, ml), pos(a, i)];
     },
   },
   /* The app keeps grades as cgpa = { subjects: [...] }; changes arrive as
@@ -370,7 +374,7 @@ export async function loadCollections(conn, userId) {
   }));
 
   const attendance = (await ordered("attendance")).map((a) => ({
-    id: a.id, subjectId: a.subject_id, total: a.total, attended: a.attended,
+    id: a.id, subjectId: a.subject_id, total: a.total, attended: a.attended, dl: a.dl, ml: a.ml,
   }));
 
   const cgpa = {

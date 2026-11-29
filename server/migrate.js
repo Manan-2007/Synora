@@ -27,6 +27,8 @@ const COLUMNS = [
   ["tasks", "attachments", "JSON NULL AFTER subtasks"],
   ["profiles", "time_format", "ENUM('auto', '12h', '24h') NOT NULL DEFAULT 'auto' AFTER appearance"],
   ["notes", "attachments", "JSON NULL AFTER category"],
+  ["attendance", "dl", "SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER attended"],
+  ["attendance", "ml", "SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER dl"],
 ];
 
 /* Tables added after the first release. */

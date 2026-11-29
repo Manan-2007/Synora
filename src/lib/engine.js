@@ -10,7 +10,7 @@
    ========================================================= */
 
 import { store, profile } from "./storage.js";
-import { uid, todayISO, toISODate, daysUntil, relativeDay, clamp } from "./util.js";
+import { uid, todayISO, toISODate, daysUntil, relativeDay } from "./util.js";
 import { gradePoint, isFailGrade, GRADE_MAX } from "./grades.js";
 import { toast } from "./toast.js";
 
@@ -38,6 +38,20 @@ export const streak = {
 };
 
 /* ---- Shared derived data ---- */
+
+const whole = (n) => Math.max(0, Math.round(Number(n) || 0));
+
+/* Attendance counts made consistent: held first, then attended, DL
+   (duty leave) and ML (medical leave) each take what's left of it, so
+   attended + DL + ML ≤ held. Every attendance read and write goes
+   through it (lib/attendance.js). */
+export function fitCounts(row) {
+  const total = whole(row.total);
+  const attended = Math.min(whole(row.attended), total);
+  const dl = Math.min(whole(row.dl), total - attended);
+  const ml = Math.min(whole(row.ml), total - attended - dl);
+  return { total, attended, dl, ml };
+}
 
 export const derive = {
   taskStats() {
@@ -117,7 +131,7 @@ export const derive = {
   },
 
   /* Overall attendance plus a per-subject breakdown:
-       attendance % = attended / held × 100
+       attendance % = (attended + DL + ML) / held × 100   (lib/attendance.js)
 
      Driven by the SUBJECT list (trackAttendance = true), not by the stored
      rows — a subject whose tracking is off is simply not represented, so
@@ -131,10 +145,9 @@ export const derive = {
 
     const rows = store.subjects.tracked().map((s) => {
       const a = counts[s.id] || {};
-      const total = Math.max(0, Number(a.total) || 0);
-      const attended = clamp(Number(a.attended) || 0, 0, total);
+      const { total, attended, dl, ml } = fitCounts(a);
       totalHeld += total;
-      totalAttended += attended;
+      totalAttended += attended + dl + ml;
       return {
         id: a.id || null,
         subjectId: s.id,
@@ -142,8 +155,10 @@ export const derive = {
         color: s.color,
         total,
         attended,
+        dl,
+        ml,
         /* held = 0 is "nothing recorded", not 0% and never NaN. */
-        pct: total ? (attended / total) * 100 : 0,
+        pct: total ? ((attended + dl + ml) / total) * 100 : 0,
         recorded: total > 0,
       };
     });
