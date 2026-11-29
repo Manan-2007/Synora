@@ -24,7 +24,7 @@ export default [
     },
   },
   {
-    files: ["server/**/*.js", "api/**/*.js", "vite.config.js", "eslint.config.js"],
+    files: ["server/**/*.js", "api/**/*.js", "database/**/*.mjs", "vite.config.js", "eslint.config.js"],
     languageOptions: { ecmaVersion: "latest", sourceType: "module", globals: globals.node },
     rules: { "no-unused-vars": ["error", { argsIgnorePattern: "^_", caughtErrors: "none" }] },
   },

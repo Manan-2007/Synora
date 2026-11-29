@@ -6,10 +6,12 @@
      • on Vercel: Project → Settings → Environment Variables
 
      DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
-     DB_SSL_CA   the server's CA certificate (PEM text). Cloud
-                 databases such as Aiven require an encrypted
-                 connection; set this and the connection uses TLS
-                 and checks the server's certificate against it.
+     DB_SSL      "true": an encrypted (TLS) connection, checked
+                 against the public certificate authorities Node
+                 already trusts. Cloud databases such as TiDB Cloud
+                 require it.
+     DB_SSL_CA   instead, for a database whose certificate comes
+                 from its own CA (PEM text): TLS checked against it.
    ========================================================= */
 
 import mysql from "mysql2/promise";
@@ -43,7 +45,9 @@ export const pool = mysql.createPool({
   user: process.env.DB_USER || "synora_app",
   password: process.env.DB_PASSWORD || "",
   database: process.env.DB_NAME || "synora",
-  ssl: ca ? { ca, rejectUnauthorized: true } : undefined,
+  ssl: ca ? { ca, rejectUnauthorized: true }
+    : process.env.DB_SSL === "true" ? { minVersion: "TLSv1.2", rejectUnauthorized: true }
+    : undefined,
   /* Serverless functions start many small instances; keep each one's
      share of the database's connection limit small. */
   connectionLimit: process.env.VERCEL ? 2 : 5,
