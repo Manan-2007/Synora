@@ -21,7 +21,7 @@ Tasks, timetable, notes, a focus timer, CGPA, attendance and achievements, in a 
 [![Vite](https://img.shields.io/badge/Vite-8-53655C?style=flat-square&logo=vite&logoColor=white&labelColor=22252B)](https://vite.dev/)
 [![React Router](https://img.shields.io/badge/React_Router-8-53655C?style=flat-square&logo=reactrouter&logoColor=white&labelColor=22252B)](https://reactrouter.com/)
 [![Express](https://img.shields.io/badge/Express-5-53655C?style=flat-square&logo=express&logoColor=white&labelColor=22252B)](https://expressjs.com/)
-[![MySQL](https://img.shields.io/badge/MySQL-Aiven-53655C?style=flat-square&logo=mysql&logoColor=white&labelColor=22252B)](database/README.md)
+[![MySQL](https://img.shields.io/badge/MySQL-TiDB_Cloud-53655C?style=flat-square&logo=mysql&logoColor=white&labelColor=22252B)](database/README.md)
 [![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-53655C?style=flat-square&logo=vercel&logoColor=white&labelColor=22252B)](https://synora-v1.vercel.app/)
 [![Themes](https://img.shields.io/badge/Themes-Light_·_Dark-B09F95?style=flat-square&labelColor=22252B)](#-design-system)
 
@@ -420,7 +420,7 @@ Opening the site while signed in skips the landing and sign-in pages and goes st
 
 Synora is a React single-page app with a small Express API next to it. On the live site both run
 on **Vercel**: the app as a static build, the API as a serverless function. The data lives in a
-**MySQL** database on **Aiven**.
+**MySQL** database on **TiDB Cloud** (MySQL-compatible, free Starter plan).
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "primaryColor": "#EEF2EF", "primaryTextColor": "#22252B", "primaryBorderColor": "#53655C", "lineColor": "#8A968F", "clusterBkg": "#FAF9F7", "clusterBorder": "#CFD5D8", "titleColor": "#22252B", "edgeLabelBackground": "#FFFFFF"}}}%%
@@ -438,7 +438,7 @@ flowchart LR
         CDN["Static build<br/>Vite → dist/"]
         FN["Serverless API<br/>api/index.js → Express"]
     end
-    subgraph AIVEN["Aiven cloud"]
+    subgraph TIDB["TiDB Cloud (Singapore)"]
         direction TB
         DB[("MySQL · synora<br/>20 tables")]
         WB["MySQL Workbench"]
@@ -482,7 +482,7 @@ sequenceDiagram
     participant L as localStorage
     participant Y as sync.js
     participant A as API (Vercel)
-    participant D as MySQL (Aiven)
+    participant D as MySQL (TiDB Cloud)
     rect rgb(250, 249, 247)
     S->>P: adds a task
     P->>L: store.set("tasks", list)
@@ -564,7 +564,7 @@ Twenty tables in a database called `synora`. Nineteen hold the accounts and thei
 row belongs to a user (`user_id`), and deleting an account deletes everything it owns (`ON DELETE
 CASCADE`). The twentieth, `contact_messages`, stores what people send through the landing page's
 *Get in Touch* form. New tables and columns reach an existing database by themselves: the API adds
-whatever is missing on its first request after a deploy (`server/migrate.js`). Full setup guide (Aiven →
+whatever is missing on its first request after a deploy (`server/migrate.js`). Full setup guide (TiDB Cloud →
 MySQL Workbench → Vercel): **[`database/README.md`](database/README.md)**.
 
 ```mermaid
@@ -819,8 +819,8 @@ tokens (`--glass-*` and `--app-ambient` in `tokens.css`):
 | **Build** | Vite 8 |
 | **Styling** | Hand-written CSS with design tokens: no framework, no UI kit |
 | **API** | Node.js + Express 5, `mysql2` (connection pool, TLS), `bcryptjs` |
-| **Database** | MySQL on Aiven (cloud), or any local MySQL 8+ |
-| **Hosting** | Vercel (Mumbai region, next to the database): static build, serverless API, Web Analytics |
+| **Database** | TiDB Cloud Starter (MySQL-compatible, cloud), or any local MySQL 8+ |
+| **Hosting** | Vercel (Singapore region, next to the database): static build, serverless API, Web Analytics |
 | **Email** | Brevo's transactional API, for password-reset links (one `fetch`, no SDK) |
 | **Quality** | ESLint (React hooks rules) and a GitHub Actions check (lint + build) on every push |
 | **AI** | Google Gemini (free tier) or Claude reads timetable photos and PDFs, server-side |
@@ -852,7 +852,7 @@ Synora/
 │   ├── schema.sql          # Creates the `synora` database and its 20 tables
 │   ├── local-user.sql      # The API's login on a local MySQL
 │   ├── queries.sql         # Ready-made queries for MySQL Workbench
-│   └── README.md           # Setup guide: Aiven, Workbench, Vercel
+│   └── README.md           # Setup guide: TiDB Cloud, Workbench, Vercel
 │
 ├── public/                 # Icons, web app manifest, service worker (sw.js)
 ├── docs/                   # README screenshots and brand images
@@ -911,7 +911,7 @@ The live site deploys automatically from `main` on **Vercel**.
 - [`vercel.json`](vercel.json) sends `/api/*` to that function and every other path to `index.html`, so deep links like `/dashboard` work on refresh.
 - It also permanently redirects old `/app/*.html` links, and caches hashed assets for a year.
 - The database connection comes only from Vercel's environment variables (`DB_HOST`, `DB_PASSWORD`, `DB_SSL_CA`, …), never from the repository.
-- The API runs in Vercel's Mumbai region (`bom1`), a ~20 ms round trip from the Aiven database.
+- The API runs in Vercel's Singapore region (`sin1`), in the same AWS region as the TiDB database (`ap-southeast-1`).
 - New tables and columns are added to the live database automatically after a deploy.
 - Password-reset emails need `BREVO_API_KEY` and `MAIL_FROM` (a sender verified in Brevo). Without them, *Forgot password?* says email isn't set up yet. See [`database/README.md`](database/README.md#6-password-reset-emails-brevo).
 - Push reminders need `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET` in Vercel, and the same `CRON_SECRET` in an every-minute [cron-job.org](https://cron-job.org) job (GitHub's `.github/workflows/push-tick.yml` and Vercel's daily cron are backstops). See [part 7](database/README.md#7-push-reminders-with-synora-closed).

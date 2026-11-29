@@ -3,7 +3,7 @@
 --
 --   Run this whole file once in MySQL Workbench (File → Open SQL
 --   Script…, then the ⚡ "Execute" button), on each server you use:
---     • the cloud database behind the live site (Aiven), and/or
+--     • the cloud database behind the live site (TiDB Cloud), and/or
 --     • your local MySQL (then also run local-user.sql).
 --   It is safe to run again: nothing is dropped or overwritten.
 --

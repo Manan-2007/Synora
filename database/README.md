@@ -5,15 +5,17 @@ open and query in **MySQL Workbench**. That covers the profile, subjects, tasks,
 timetable, attendance, grades, past semesters, focus sessions, achievements and notifications.
 
 * **The live site** ([synora-v1.vercel.app](https://synora-v1.vercel.app/)) uses a free
-  **cloud MySQL** database on [Aiven](https://aiven.io/free-mysql-database). Anything anyone
-  does on the live site, from any device, is saved there.
+  **cloud MySQL** database on [TiDB Cloud](https://tidbcloud.com) (Starter, the free plan; TiDB
+  speaks MySQL). Anything anyone does on the live site, from any device, is saved there. Until
+  December 2026 it was Aiven, which then retired its free MySQL: the data was copied over with
+  [`move-to-tidb.mjs`](move-to-tidb.mjs).
 * **On your own computer** (`npm run dev`) the app can use the same cloud database, or a
   **local MySQL** of its own (part 5).
 
 ## How it fits together
 
 ```
- Browser (React app)            Vercel                                Aiven (cloud)
+ Browser (React app)            Vercel (Singapore)                    TiDB Cloud (Singapore)
 ┌──────────────────────┐ /api/* ┌──────────────────────────────┐ SQL  ┌──────────────────┐
 │ localStorage         │ ─────► │ API: serverless function     │ ───► │ MySQL: `synora`  │
 │ (the working copy)   │ ◄───── │ api/index.js → server/app.js │ ◄─── │ 20 tables        │
@@ -40,38 +42,39 @@ timetable, attendance, grades, past semesters, focus sessions, achievements and 
   by the next visitor. It **resets itself to fresh sample data once a day**, so its deadlines stay
   current and one visitor's changes only last until the next day.
 * **Nobody ever has to sign out and back in.** If the database can't be reached (a slow
-  start, Aiven powered off), the app keeps working from the browser copy. Every 30 seconds,
+  start, an outage), the app keeps working from the browser copy. Every 30 seconds,
   and whenever the tab comes back into view, it retries. As soon as the database answers, it
   creates or links the account and uploads everything on its own.
 
 ---
 
-## 1. Create the free cloud database (Aiven)
+## 1. Create the free cloud database (TiDB Cloud)
 
-1. Sign up at **[aiven.io](https://aiven.io/free-mysql-database)** (free, no card needed for
-   the free plan).
-2. **Create service → MySQL → Free plan**. Give it a name, e.g. `synora-db`, and create it.
-   Wait until its status is **Running** (a few minutes).
-3. Open the service's **Overview** page and keep it open. The **Connection information**
-   there has everything you need next: **Host**, **Port**, **User** (`avnadmin`), **Password**
-   and the **CA certificate**. Click **Download** next to the CA certificate to save
-   `ca.pem`.
+1. Sign up at **[tidbcloud.com](https://tidbcloud.com)** (free, no card needed).
+2. **Create Instance → Starter**. Cloud provider **AWS**, region **Singapore
+   (ap-southeast-1)**: the API runs in Vercel's Singapore region (`sin1`) next to it. Name it
+   e.g. `synora-db` and create it. It is ready in under a minute.
+3. Open it and click **Connect**. Choose **Connect with: General**, click **Generate
+   Password** and copy it now (it is shown once). The dialog also shows the **Host**, **Port**
+   (`4000`) and **User**, which looks like `xxxxxxxx.root`. There is no certificate to download:
+   TiDB uses a public certificate that Node and Workbench already trust.
 
 > These are the keys to your database. Paste them only into Workbench and Vercel's settings.
 > Never put them in a file in this repository, because the repository is public.
 
-Aiven's free plan: 1 GB storage, 1 CPU, 1 GB RAM, no time limit. **Aiven switches off free
-services that sit unused for a while** (it emails you first). If the live site stops saving to
-the database, open the Aiven console and click **Power on**.
+TiDB Cloud Starter's free plan, per database: 5 GiB of storage and 50 million *request units*
+a month (plenty for Synora), no time limit, and it never switches itself off. If a month's
+quota ran out, the database would slow down until the next month rather than stop.
 
 ## 2. Create the tables (MySQL Workbench)
 
 1. In Workbench, click **⊕** next to *MySQL Connections* to add a connection:
-   * **Connection Name:** `Synora cloud (Aiven)`
-   * **Hostname** / **Port** / **Username:** from Aiven's connection information
-   * **Password:** *Store in Keychain…* → paste Aiven's password
-   * **SSL** tab → **Use SSL:** `Require and Verify CA`, **SSL CA File:** the `ca.pem` you
-     downloaded
+   * **Connection Name:** `Synora cloud (TiDB)`
+   * **Hostname** / **Port** / **Username:** from TiDB's *Connect* dialog
+   * **Password:** *Store in Keychain…* → paste TiDB's password
+   * **SSL** tab → **Use SSL:** `Require and Verify Identity`, **SSL CA File:**
+     `/etc/ssl/cert.pem` (macOS) or `/etc/ssl/certs/ca-certificates.crt` (Linux); on Windows
+     leave it empty
    * Click **Test Connection**. It should say it connected successfully. Then click **OK**.
 2. Open the connection, then **File → Open SQL Script…** → `database/schema.sql`.
 3. Click the **⚡ lightning bolt**, or press **⌘ ⇧ ↵** (Mac) / **Ctrl + Shift + Enter**
@@ -91,19 +94,22 @@ its first request after the deploy (`server/migrate.js`). Refresh Workbench to s
 
    | Key | Value |
    | :--- | :--- |
-   | `DB_HOST` | Aiven *Host* |
-   | `DB_PORT` | Aiven *Port* |
-   | `DB_USER` | `avnadmin` |
-   | `DB_PASSWORD` | Aiven *Password* (tick **Sensitive**) |
+   | `DB_HOST` | TiDB *Host* |
+   | `DB_PORT` | `4000` |
+   | `DB_USER` | TiDB *User* (`xxxxxxxx.root`) |
+   | `DB_PASSWORD` | TiDB *Password* (tick **Sensitive**) |
    | `DB_NAME` | `synora` |
-   | `DB_SSL_CA` | the whole contents of `ca.pem`, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` |
+   | `DB_SSL` | `true` (TLS, checked against the public certificate authorities) |
+
+   A database whose certificate comes from its own CA (Aiven did) takes `DB_SSL_CA` instead:
+   the whole `ca.pem`, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`.
 
 2. Environment variables only apply to new deployments, so go to **Deployments**, open the
    latest one's **⋯** menu and choose **Redeploy**.
 3. Check it: open **https://synora-v1.vercel.app/api/health**. It should show `{"ok":true}`.
    * `{"error":"no-database"}` means the variables aren't set, or you haven't redeployed.
    * `{"error":"server-error"}` means Vercel can't reach MySQL. Check the values, and check
-     that the Aiven service is running. **Logs** in Vercel shows the exact error.
+     the TiDB instance in its console. **Logs** in Vercel shows the exact error.
 
 From now on, **create an account on the live site** and everything you do is saved to the cloud
 database.
@@ -141,7 +147,7 @@ database.
 the API too once `server/.env` exists), or with `npm run server` in a second terminal.
 
 **Option A: use the same cloud database.** Copy `server/.env.example` to `server/.env` and fill
-in the Aiven values as in step 3. Put `DB_SSL_CA` on one line, writing each line break as `\n`.
+in the TiDB values as in step 3, including `DB_SSL=true`.
 
 **Option B: a separate local MySQL.** This is useful for experimenting without touching the
 live data.
@@ -282,8 +288,8 @@ optionally `SCAN_MODEL`); if both keys are set, Gemini is used.
   key. Accounts created before the stronger key are upgraded automatically at their next sign-in.
 * Signing out removes the account's key and workspace from the browser.
 * Every query uses **placeholders** (`?`), so input can't change the SQL (no SQL injection).
-* The live database connection is encrypted (**TLS**) and the server's certificate is checked
-  against Aiven's CA.
+* The live database connection is encrypted (**TLS 1.2+**) and the server's certificate is
+  checked against the public certificate authorities (`DB_SSL=true`).
 * Password-reset links are single-use, expire after 30 minutes and are stored only as a hash.
   The *Forgot password?* answer is the same whether or not the account exists. Changing or
   resetting a password signs out the account's other sessions.
@@ -309,8 +315,8 @@ DROP DATABASE synora;
 | Problem | Fix |
 | :--- | :--- |
 | `/api/health` shows `no-database` | Add the `DB_*` variables in Vercel (step 3), then **Redeploy**. |
-| `/api/health` shows `server-error` | Wrong value in Vercel, or the Aiven service is powered off: power it on in the Aiven console. |
-| Workbench: *SSL connection error* | In the connection's **SSL** tab, choose `Require and Verify CA` and select Aiven's `ca.pem`. |
+| `/api/health` shows `server-error` | Wrong value in Vercel (`DB_USER` needs TiDB's `xxxxxxxx.` prefix, `DB_SSL` must be `true`). **Logs** in Vercel shows the exact error. |
+| Workbench: *SSL connection error* | In the connection's **SSL** tab, choose `Require and Verify Identity` and the system CA file (step 2). |
 | Local API: `Access denied for user 'synora_app'` | Run `local-user.sql` on your local MySQL, and check `server/.env` matches it. |
 | Local API: `ECONNREFUSED 127.0.0.1:3306` | Local MySQL isn't running (macOS: *System Settings → MySQL → Start*). |
 | `Unknown database 'synora'` | `schema.sql` hasn't been run on that server yet. |

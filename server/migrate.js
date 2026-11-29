@@ -2,7 +2,7 @@
    Self-upgrading database.
 
    New features need new columns and tables. Instead of asking
-   for SQL to be run by hand on every database (Aiven, a local
+   for SQL to be run by hand on every database (TiDB Cloud, a local
    MySQL…), the API brings the schema up to date itself, once per
    server start, before the first request that touches data:
 
