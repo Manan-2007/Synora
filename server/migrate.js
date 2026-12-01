@@ -149,6 +149,22 @@ const TABLES = [
      PRIMARY KEY (id),
      KEY ix_signins_created (created_at)
    )`,
+  /* Chalkpad sign-in attempts per roll number (portal.js guardRoll). */
+  `CREATE TABLE IF NOT EXISTS portal_attempts (
+     id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+     roll_no VARCHAR(30) NOT NULL,
+     at      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+     PRIMARY KEY (id),
+     KEY ix_attempts_roll (roll_no, at)
+   )`,
+  /* When Chalkpad ended a session: how long it lived (admin stats). No user. */
+  `CREATE TABLE IF NOT EXISTS portal_session_ends (
+     id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+     linked_at  DATETIME(3) NULL,
+     last_ok_at DATETIME(3) NULL,
+     ended_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+     PRIMARY KEY (id)
+   )`,
   `CREATE TABLE IF NOT EXISTS password_resets (
      token_hash CHAR(64)     NOT NULL,
      user_id    INT UNSIGNED NOT NULL,

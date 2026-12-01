@@ -117,9 +117,12 @@ function userPart(u) {
 /* Step 1: roll number + password.
    → { otp: true, pending, hint }  an OTP was emailed; keep `pending`
    → { otp: false, session }       signed in without one */
-export async function startSignIn(rollNo, password, code = SCHOOL_CODE) {
+/* `device`: the device id of an earlier session for this student, when
+   there is one. Chalkpad may trust a device it has seen (and skip the OTP);
+   a new one is made otherwise. */
+export async function startSignIn(rollNo, password, code = SCHOOL_CODE, device = null) {
   const base = await resolveBase(code);
-  const deviceUUID = crypto.randomUUID().toUpperCase();
+  const deviceUUID = /^[0-9A-F-]{36}$/.test(String(device || "")) ? device : crypto.randomUUID().toUpperCase();
   const cookies = {};
   const r = await post(`${base}/mobilev2/appLoginAuthV2`,
     { deviceIdUUID: deviceUUID, device: "android", txtUsername: rollNo, txtPassword: password }, cookies);

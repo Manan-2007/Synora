@@ -23,6 +23,7 @@ import { nextColor, subjectVar } from "../lib/colors.js";
 import EmptyArt from "../components/EmptyArt.jsx";
 import PortalCard from "../components/PortalCard.jsx";
 import ClassField from "../components/ClassField.jsx";
+import AdminCard from "../components/AdminCard.jsx";
 
 /* =========================================================
    Settings — who you are, what you study, how it looks, and
@@ -662,6 +663,7 @@ export default function Settings() {
           {!demo.isCurrent() && <PortalCard />}
           <RemindersCard />
           <InstallCard />
+          <AdminCard />
 
           <div className="card">
             <div className="card__header"><span className="card__title">Account</span></div>

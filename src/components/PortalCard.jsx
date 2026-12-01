@@ -321,3 +321,80 @@ export default function PortalCard() {
     </div>
   );
 }
+
+/* Reconnect where the student is (the Attendance page, the "Reconnect
+   Chalkpad" push): the roll number is known, so it asks only for the
+   password, then the emailed code if Chalkpad wants one. */
+export function ReconnectDialog() {
+  const close = useModalClose();
+  const s = portalState();
+  const rollNo = (s.link && s.link.rollNo) || profile.get().rollNo || "";
+  const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [step, setStep] = useState("password");
+  const [hint, setHint] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function finished(r) {
+    close();
+    if (r.needsMap) toast("Chalkpad reconnected", "Match your subjects in Settings → College portal.");
+    else toast.success("Chalkpad reconnected", "Attendance is updating again.");
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    if (step === "password") {
+      if (!password) { setBusy(false); return setError("Enter your Chalkpad password."); }
+      const r = await connectPortal(rollNo, password);
+      setBusy(false);
+      setPassword("");
+      if (!r.ok) return setError(portalMessage(r));
+      if (r.otp) { setHint(r.hint || ""); setStep("otp"); return; }
+      return finished(r);
+    }
+    if (!/^\d{3,8}$/.test(otp.trim())) { setBusy(false); return setError("Enter the code from the email."); }
+    const r = await verifyPortalOtp(otp.trim());
+    setBusy(false);
+    if (!r.ok) {
+      if (r.error === "otp-expired") setStep("password");
+      return setError(portalMessage(r));
+    }
+    finished(r);
+  }
+
+  return (
+    <form noValidate onSubmit={submit}>
+      <div className="modal__body stack" style={{ gap: 12 }}>
+        {step === "password" ? (
+          <>
+            <p className="text-small" style={{ margin: 0 }}>
+              {"Chalkpad ended Synora's session for " + (rollNo || "your roll number") + ", so attendance stopped updating. Your password brings it back; it goes to Chalkpad and isn't stored."}
+            </p>
+            <div className="field" style={{ margin: 0 }}>
+              <label className="field__label" htmlFor="reconnect-password">Chalkpad password</label>
+              <input className="input" id="reconnect-password" type="password" autoComplete="current-password" autoFocus maxLength={100}
+                value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-small" style={{ margin: 0 }}>{"Chalkpad emailed a code" + (hint ? " to " + hint : "") + "."}</p>
+            <div className="field" style={{ margin: 0 }}>
+              <label className="field__label" htmlFor="reconnect-otp">Code from the email</label>
+              <input className="input" id="reconnect-otp" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={8}
+                value={otp} onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "")); setError(""); }} />
+            </div>
+          </>
+        )}
+        {error && <p className="field__error is-shown" style={{ margin: 0 }}>{error}</p>}
+      </div>
+      <div className="modal__footer">
+        <button type="button" className="btn btn--ghost" onClick={close}>Later</button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Checking with Chalkpad…" : step === "password" ? "Reconnect" : "Verify"}</button>
+      </div>
+    </form>
+  );
+}

@@ -343,6 +343,24 @@ CREATE TABLE IF NOT EXISTS portal_links (
   CONSTRAINT fk_portal_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
+-- Chalkpad sign-in attempts per roll number: at most 5 every 15 minutes.
+CREATE TABLE IF NOT EXISTS portal_attempts (
+  id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  roll_no VARCHAR(30) NOT NULL,
+  at      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY ix_attempts_roll (roll_no, at)
+);
+
+-- When Chalkpad ended a session, how long it had lived (no user kept).
+CREATE TABLE IF NOT EXISTS portal_session_ends (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  linked_at  DATETIME(3) NULL,
+  last_ok_at DATETIME(3) NULL,
+  ended_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id)
+);
+
 -- A roll-number sign-in in progress (between the password and the OTP, and
 -- then "new account or existing one?"). id is the SHA-256 of the ticket
 -- the browser holds; data is sealed like portal_links.session_data.

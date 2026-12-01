@@ -79,10 +79,11 @@ const PALETTE = ["sage", "teal", "sky", "indigo", "plum", "rose", "clay", "amber
 export function minutesToNextSync(now = new Date()) {
   const ist = new Date(now.getTime() + 330 * 60000);
   const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-  const jitter = Math.floor(Math.random() * 10);
-  if (minutes >= 7 * 60 && minutes < 20 * 60) return SYNC_GAP_MIN + jitter;
+  /* Spread out: during the day by up to 10 minutes, and the 8 am restart
+     over 40, so everyone isn't due in the same minute. */
+  if (minutes >= 7 * 60 && minutes < 20 * 60) return SYNC_GAP_MIN + Math.floor(Math.random() * 10);
   const toEight = (8 * 60 - minutes + 24 * 60) % (24 * 60);
-  return toEight + jitter;
+  return toEight + Math.floor(Math.random() * 40);
 }
 
 async function getLink(conn, userId) {
@@ -152,13 +153,35 @@ export async function claimRoll(userId, rollNo, keyHash) {
   }
 }
 
+/* At most 5 Chalkpad sign-ins per roll number every 15 minutes, counted in
+   the database so every serverless instance shares it: a wrong password
+   typed over and over never hammers the portal (or locks the student out). */
+const ATTEMPTS = 5, ATTEMPT_MIN = 15;
+export async function guardRoll(rollNo) {
+  const [[{ n }]] = await pool.query(
+    "SELECT COUNT(*) AS n FROM portal_attempts WHERE roll_no = ? AND at >= NOW(3) - INTERVAL ? MINUTE", [rollNo, ATTEMPT_MIN]);
+  if (n >= ATTEMPTS) throw new PortalError("too-many-tries");
+  await pool.query("INSERT INTO portal_attempts (roll_no) VALUES (?)", [rollNo]);
+  if (Math.random() < 0.05) await pool.query("DELETE FROM portal_attempts WHERE at < NOW(3) - INTERVAL 1 DAY");
+}
+
+/* The device id of this student's last portal session, if Synora has one. */
+export async function knownDevice(rollNo) {
+  const [rows] = await pool.query(
+    "SELECT l.session_data FROM portal_links l JOIN users u ON u.id = l.user_id WHERE u.roll_no = ? OR l.roll_no = ? LIMIT 1",
+    [rollNo, rollNo]);
+  const s = rows[0] && unseal(rows[0].session_data);
+  return (s && s.deviceUUID) || null;
+}
+
 /* Step 1: roll number + password. Usually the portal answers "OTP sent". */
 export async function connect(userId, rollNo, password, keyHash = null) {
   rollNo = String(rollNo || "").trim();
   if (!ROLL_RE.test(rollNo) || !password || String(password).length > 100) throw new PortalError("invalid");
   const owner = await rollOwner(rollNo);
   if (owner && owner !== userId) throw new PortalError("roll-taken");
-  const result = await startSignIn(rollNo, String(password));
+  await guardRoll(rollNo);
+  const result = await startSignIn(rollNo, String(password), undefined, await knownDevice(rollNo));
   if (!result.otp) {
     await claimRoll(userId, rollNo, keyHash);
     return finishLink(userId, rollNo, result.session);
@@ -396,7 +419,8 @@ async function writeAttendance(conn, userId, portalSubjects, mapIn, create) {
       const present = (attended + dl + ml) - (old.attended + old.dl + old.ml);
       if (held || present) {
         changes.push({ name: byId.get(subjectId).name, held, present, absent: held - present,
-          pct: total ? ((attended + dl + ml) / total) * 100 : 0 });
+          pct: total ? ((attended + dl + ml) / total) * 100 : 0,
+          subjectId, total, counted: attended + dl + ml, oldTotal: old.total, oldCounted: old.attended + old.dl + old.ml });
       }
     }
   }
@@ -508,6 +532,47 @@ async function tell(userId, note) {
   if (pushReady()) await sendToUser(userId, { title: note.title, body: note.body, tag: note.tag, url: note.url });
 }
 
+/* ---- Low-attendance warnings ----
+   After a sync that brought new classes, per subject:
+     • it just fell under the target          → say so, and what gets it back
+     • it's under and another absence came in → a reminder, at most weekly
+     • one more absence would put it under    → a heads-up, once per class count
+   The target is the student's own (Settings), 75% by default. */
+const recoverIn = (counted, total, goal) => Math.max(0, Math.ceil((goal * total - counted) / (1 - goal)));
+
+export async function attendanceAlerts(userId, changes) {
+  const fresh = changes.filter((c) => c.held > 0 && c.total > 0);
+  if (!fresh.length) return [];
+  const [[p]] = await pool.query("SELECT target_attendance AS t FROM profiles WHERE user_id = ?", [userId]);
+  const target = (p && p.t) || 75, goal = target / 100;
+  const week = (() => { const d = new Date(Date.now() + 330 * 60000); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+  const alerts = [];
+  for (const c of fresh) {
+    const now = c.counted / c.total;
+    const was = c.oldTotal ? c.oldCounted / c.oldTotal : 1;
+    const pct = (now * 100).toFixed(1) + "%";
+    if (now < goal) {
+      const n = recoverIn(c.counted, c.total, goal);
+      const getBack = "Attend the next " + n + (n === 1 ? " class" : " classes") + " to get back to " + target + "%.";
+      if (was >= goal && await once(userId, "att-under:" + c.subjectId + ":" + c.total)) {
+        alerts.push({ title: c.name + " is under " + target + "%", body: c.name + " dropped to " + pct + ". " + getBack,
+          tag: "att-risk-" + c.subjectId, url: "/attendance", key: "att-under:" + c.subjectId + ":" + c.total });
+      } else if (was < goal && c.absent > 0 && await once(userId, "att-still:" + c.subjectId + ":" + week)) {
+        alerts.push({ title: c.name + " is still under " + target + "%", body: c.name + " is at " + pct + " after another absence. " + getBack,
+          tag: "att-risk-" + c.subjectId, url: "/attendance", key: "att-still:" + c.subjectId + ":" + c.total });
+      }
+      continue;
+    }
+    const edge = c.counted / (c.total + 1) < goal;
+    const wasEdge = c.oldTotal ? c.oldCounted / (c.oldTotal + 1) < goal && was >= goal : false;
+    if (edge && !wasEdge && await once(userId, "att-edge:" + c.subjectId + ":" + c.total)) {
+      alerts.push({ title: c.name + ": no more skips", body: c.name + " is at " + pct + ". One more absence takes it under " + target + "%.",
+        tag: "att-risk-" + c.subjectId, url: "/attendance", key: "att-edge:" + c.subjectId + ":" + c.total });
+    }
+  }
+  return alerts;
+}
+
 /* Read the portal for one account and apply it. `background` (the
    scheduler) tells the student what changed; a manual sync returns it
    for the app to show instead. */
@@ -528,12 +593,13 @@ export async function syncUser(userId, { background = false } = {}) {
   } catch (err) {
     const code = err instanceof PortalError ? err.code : "unexpected";
     if (code === "expired") {
+      await pool.query("INSERT INTO portal_session_ends (linked_at, last_ok_at) SELECT linked_at, last_ok_at FROM portal_links WHERE user_id = ?", [userId]);
       await pool.query("UPDATE portal_links SET state = 'expired', last_sync_at = NOW(3), last_error = 'expired' WHERE user_id = ?", [userId]);
       if (background) {
-        const body = "The college portal ended Synora's session. Reconnect in Settings to keep attendance updating.";
+        const body = "The college portal ended Synora's session. Reconnect (your Chalkpad password) to keep attendance updating.";
         await addNotification(userId, "Reconnect Chalkpad", body, "portal-expired:" + Date.now());
         if (pushReady() && await once(userId, "portal-expired:" + String(row.linked_at || "").slice(0, 19))) {
-          await sendToUser(userId, { title: "Reconnect Chalkpad", body, tag: "portal-expired", url: "/settings#portal" });
+          await sendToUser(userId, { title: "Reconnect Chalkpad", body, tag: "portal-expired", url: "/attendance?reconnect=1" });
         }
       }
       return { error: "expired" };
@@ -591,11 +657,12 @@ export async function syncUser(userId, { background = false } = {}) {
     notes.push({ title: "Attendance corrected", body: describeDays(days, []), tag: "portal-sync", url: "/attendance",
       key: "portal-sync:" + Date.now() });
   }
+  for (const alert of await attendanceAlerts(userId, result.changes)) notes.push(alert);
   if (results.length) {
     notes.push({
       title: "New results on Chalkpad", tag: "portal-grades", url: "/cgpa", key: "portal-grades:" + Date.now(),
       body: results.slice(0, 4).map((r) => r.name + ": " + r.grade).join(" · ") +
-        (results.length > 4 ? " · and " + (results.length - 4) + " more" : "") + ". Import them on the CGPA page.",
+        (results.length > 4 ? " · and " + (results.length - 4) + " more" : "") + ". See your CGPA.",
     });
   }
   if (background) for (const note of notes) await tell(userId, note);
@@ -640,27 +707,36 @@ export async function grades(userId) {
 /* Called every minute by the scheduler: sync the accounts that are due,
    a few per call. Each is claimed first (next_sync_at pushed forward) so
    overlapping calls never sync the same account twice. */
-export async function portalTick(limit = 3) {
+export async function portalTick(limit = Number(process.env.PORTAL_TICK_LIMIT) || 12) {
   if (!portalReady()) return { skipped: "not-set-up" };
   const [due] = await pool.query(
     `SELECT user_id FROM portal_links WHERE state = 'active'
        AND (next_sync_at IS NULL OR next_sync_at <= NOW(3)) ORDER BY next_sync_at LIMIT ?`, [limit]);
-  const out = { due: due.length, synced: 0, changed: 0, expired: 0, failed: 0 };
-  for (const { user_id: userId } of due) {
-    const [claim] = await pool.query(
-      `UPDATE portal_links SET next_sync_at = NOW(3) + INTERVAL 10 MINUTE
-       WHERE user_id = ? AND state = 'active' AND (next_sync_at IS NULL OR next_sync_at <= NOW(3))`, [userId]);
-    if (claim.affectedRows !== 1) continue;
-    try {
-      const r = await syncUser(userId, { background: true });
-      if (r.ok) { out.synced++; if (r.changes.length || r.created.length) out.changed++; }
-      else if (r.error === "expired") out.expired++;
-      else out.failed++;
-    } catch (err) {
-      out.failed++;
-      console.error("Portal tick failed for one account:", err.code || err.name, err.message);
+  const out = { due: due.length, synced: 0, changed: 0, expired: 0, failed: 0, deferred: 0 };
+  const queue = due.map((r) => r.user_id);
+  const started = Date.now();
+  let trouble = 0;   // the portal itself failing: stop early, try next minute
+  /* Three at a time, and no new one after 40 s (the function may run 60). */
+  async function worker() {
+    while (queue.length) {
+      if (Date.now() - started > 40000 || trouble >= 2) { out.deferred += queue.length; queue.length = 0; return; }
+      const userId = queue.shift();
+      const [claim] = await pool.query(
+        `UPDATE portal_links SET next_sync_at = NOW(3) + INTERVAL 10 MINUTE
+         WHERE user_id = ? AND state = 'active' AND (next_sync_at IS NULL OR next_sync_at <= NOW(3))`, [userId]);
+      if (claim.affectedRows !== 1) continue;
+      try {
+        const r = await syncUser(userId, { background: true });
+        if (r.ok) { out.synced++; if (r.changes.length || r.created.length) out.changed++; }
+        else if (r.error === "expired") out.expired++;
+        else { out.failed++; if (r.error === "portal-down" || r.error === "unexpected") trouble++; }
+      } catch (err) {
+        out.failed++;
+        console.error("Portal tick failed for one account:", err.code || err.name, err.message);
+      }
     }
   }
+  await Promise.all([worker(), worker(), worker()]);
   return out;
 }
 
@@ -668,4 +744,45 @@ export async function portalTick(limit = 3) {
 export async function disconnect(userId) {
   await pool.query("DELETE FROM portal_links WHERE user_id = ?", [userId]);
   await pool.query("UPDATE attendance SET synced_at = NULL WHERE user_id = ?", [userId]);
+}
+
+/* ---- For the people running Synora (SYNORA_ADMINS) ----
+   Is syncing healthy, and how long do Chalkpad sessions live? A session's
+   life is linked_at → last_ok_at (it was still good then) … last_sync_at
+   (when the portal turned it down). Counts only: never anyone's data. */
+const hours = (m) => (m === null || m === undefined ? null : Math.round((Number(m) / 60) * 10) / 10);
+
+export async function adminStats() {
+  const one = async (sql) => (await pool.query(sql))[0][0];
+  const accounts = await one(`SELECT COUNT(*) AS total, SUM(roll_no IS NOT NULL) AS roll,
+      SUM(created_at >= NOW() - INTERVAL 7 DAY) AS new7d FROM users`);
+  const [states] = await pool.query("SELECT state, COUNT(*) AS n FROM portal_links GROUP BY state");
+  const health = await one(`SELECT
+      SUM(state = 'active' AND last_ok_at >= NOW(3) - INTERVAL 14 HOUR) AS fresh,
+      SUM(state = 'active' AND last_error IS NOT NULL) AS failing,
+      SUM(state = 'active' AND next_sync_at <= NOW(3)) AS due,
+      MAX(CASE WHEN state = 'active' THEN TIMESTAMPDIFF(MINUTE, linked_at, last_ok_at) END) AS longest_alive
+    FROM portal_links`);
+  const [ended] = await pool.query(`SELECT TIMESTAMPDIFF(MINUTE, linked_at, last_ok_at) AS lived,
+      TIMESTAMPDIFF(MINUTE, linked_at, ended_at) AS until
+    FROM portal_session_ends WHERE linked_at IS NOT NULL ORDER BY lived`);
+  const [errors] = await pool.query(`SELECT last_error AS error, COUNT(*) AS n FROM portal_links
+    WHERE last_error IS NOT NULL GROUP BY last_error ORDER BY n DESC LIMIT 6`);
+  const attempts = await one("SELECT COUNT(*) AS n FROM portal_attempts WHERE at >= NOW(3) - INTERVAL 1 HOUR");
+  const lived = ended.map((r) => r.lived).filter((x) => x !== null);
+  return {
+    accounts: { total: Number(accounts.total) || 0, roll: Number(accounts.roll) || 0, new7d: Number(accounts.new7d) || 0 },
+    links: Object.fromEntries(states.map((r) => [r.state, Number(r.n)])),
+    health: { fresh: Number(health.fresh) || 0, failing: Number(health.failing) || 0, due: Number(health.due) || 0,
+      longestAliveHours: hours(health.longest_alive) },
+    sessions: {
+      expired: ended.length,
+      shortestHours: lived.length ? hours(lived[0]) : null,
+      medianHours: lived.length ? hours(lived[Math.floor(lived.length / 2)]) : null,
+      endedWithinHours: ended.length ? hours(Math.max(...ended.map((r) => r.until || 0))) : null,
+    },
+    errors: errors.map((r) => ({ error: r.error, n: Number(r.n) })),
+    signInsLastHour: Number(attempts.n) || 0,
+    capacity: { perTick: Number(process.env.PORTAL_TICK_LIMIT) || 12, everyMinutes: SYNC_GAP_MIN },
+  };
 }

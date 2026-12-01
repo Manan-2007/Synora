@@ -293,6 +293,15 @@ Synora sign-up: on the sign-in page they type their roll number and Chalkpad pas
   the sealed portal state, for at most an hour.
 * `profiles.class_name` is the student's class ("CSE-AIML 3G3"), asked at setup: the weekly
   timetable PDF opens on that page by itself.
+* Safety and scale: each scheduler call (every minute) syncs up to `PORTAL_TICK_LIMIT` accounts
+  (default 12), three at a time, stopping after 40 seconds or when Chalkpad itself fails twice.
+  A roll number gets at most 5 Chalkpad sign-ins every 15 minutes (`portal_attempts`). Reconnecting
+  reuses the last session's device id, which may spare the OTP.
+* Low-attendance pushes: after a sync, a subject that falls under the student's target, stays under
+  after another absence (weekly), or is one absence away from it, gets a notification.
+* `SYNORA_ADMINS` (usernames, comma-separated) shows those accounts a *Synora status* card in
+  Settings: accounts, link health, errors and how long Chalkpad sessions live
+  (`portal_session_ends` keeps only the times, no user).
 * Moving an existing database over to roll numbers: `database/clear-accounts.sql` deletes every
   old username account, keeping roll-number accounts and the demo (back up first; it can't be undone).
 

@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Link, useSearchParams } from "react-router";
 import Icon from "../components/Icon.jsx";
 import ProgressRing from "../components/ProgressRing.jsx";
 import { useModal, useModalClose } from "../components/modal/ModalProvider.jsx";
@@ -8,7 +8,7 @@ import { store } from "../lib/storage.js";
 import { derive, refresh } from "../lib/engine.js";
 import { analyse, attendanceTarget, countsFor, isSynced, setCounts, stepCount } from "../lib/attendance.js";
 import { portalState, subscribePortal, loadPortal, syncPortalNow, ago } from "../lib/portal.js";
-import { toastSyncResult } from "../components/PortalCard.jsx";
+import { toastSyncResult, ReconnectDialog } from "../components/PortalCard.jsx";
 import AttendanceCalendar from "../components/AttendanceCalendar.jsx";
 import { clamp } from "../lib/util.js";
 import { toast } from "../lib/toast.js";
@@ -236,6 +236,17 @@ export default function Attendance() {
   useEffect(() => { loadPortal(); }, []);
   const link = portal.link;
   const linked = !!(link && link.state === "active" && link.mapped);
+  const openReconnect = () => modal.open({ title: "Reconnect Chalkpad", size: "sm", content: <ReconnectDialog /> });
+  /* The "Reconnect Chalkpad" push opens /attendance?reconnect=1. */
+  const [params] = useSearchParams();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || params.get("reconnect") !== "1" || !link) return;
+    asked.current = true;
+    /* Drop the ?reconnect=1 quietly: a route change would close the dialog. */
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (link.state === "expired") openReconnect();
+  });
 
   /* Portal course code of a subject (the subject map runs code → subject). */
   const codeOf = (subjectId) => {
@@ -347,7 +358,7 @@ export default function Attendance() {
                 <p className="att-card__source">
                   <Icon name="alert" size={15} />
                   <span>Chalkpad signed Synora out, so these stopped updating.</span>
-                  <Link className="card__link" to="/settings#portal">Reconnect</Link>
+                  <button type="button" className="btn btn--primary btn--sm" onClick={openReconnect}>Reconnect</button>
                 </p>
               ) : portal.online && portal.ready && !link ? (
                 <p className="att-card__source">

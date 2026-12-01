@@ -110,6 +110,7 @@ export const api = {
   portalDisconnect: (token) => request("POST", "/portal/disconnect", {}, token),
   portalRegister: (token) => request("GET", "/portal/register", undefined, token),
   portalGrades: (token) => request("GET", "/portal/grades", undefined, token),
+  adminStats: (token) => request("GET", "/admin/stats", undefined, token),
 
   /* Last-chance save while the page is closing: keepalive lets the request
      finish after the tab is gone. */

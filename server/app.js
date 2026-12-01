@@ -40,6 +40,7 @@
      GET  /api/portal/register     every class this semester, for the calendar
      GET  /api/portal/grades       the grade card, for the CGPA import
      POST /api/portal/disconnect   forget the link
+     GET  /api/admin/stats         sync health and Chalkpad session lifetimes (SYNORA_ADMINS only)
 
    Signed-in requests send "Authorization: Bearer <token>".
 
@@ -580,7 +581,7 @@ app.get("/api/push/tick", handle(async (req, res) => {
 const PORTAL_ERRORS = {
   /* 422, never 401: a 401 from this API means "signed out of Synora". */
   invalid: 400, "wrong-credentials": 422, "password-expired": 422, "wrong-otp": 422, "otp-expired": 410,
-  "not-linked": 409, expired: 409, "roll-taken": 409, "portal-down": 502, unexpected: 502,
+  "not-linked": 409, expired: 409, "roll-taken": 409, "too-many-tries": 429, "portal-down": 502, unexpected: 502,
 };
 const portalRoute = (fn) => handle(async (req, res) => {
   if (isDemo(req.username)) return res.status(403).json({ error: "demo-read-only" });
@@ -595,8 +596,16 @@ const portalRoute = (fn) => handle(async (req, res) => {
   }
 });
 
+/* SYNORA_ADMINS: usernames (roll numbers) that may see adminStats. */
+const isAdmin = (username) => String(process.env.SYNORA_ADMINS || "").split(",")
+  .map((x) => x.trim().toLowerCase()).filter(Boolean).includes(String(username).toLowerCase());
+
 app.get("/api/portal", requireAuth, handle(async (req, res) => {
-  res.json(await portal.status(req.userId));
+  res.json({ ...(await portal.status(req.userId)), admin: isAdmin(req.username) });
+}));
+app.get("/api/admin/stats", requireAuth, handle(async (req, res) => {
+  if (!isAdmin(req.username)) return res.status(403).json({ error: "not-admin" });
+  res.json(await portal.adminStats());
 }));
 app.post("/api/portal/connect", requireAuth, rateLimit, portalRoute(async (req) => {
   const b = req.body || {};

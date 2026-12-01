@@ -28,7 +28,7 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { pool } from "./db.js";
 import { startSignIn, verifyOtp, describeStudent, PortalError } from "./chalkpad.js";
-import { portalReady, seal, unseal, claimRoll, linkAfterSignIn, ROLL_RE } from "./portal.js";
+import { portalReady, seal, unseal, claimRoll, linkAfterSignIn, guardRoll, knownDevice, ROLL_RE } from "./portal.js";
 
 const KEY_RE = /^[0-9a-f]{64}$/;
 const TICKET_RE = /^[0-9a-f]{48}$/;
@@ -71,7 +71,8 @@ export async function begin(rollNo, password, key) {
 
   if (!portalReady()) throw new PortalError("not-set-up");
   const keyHash = await bcrypt.hash(key, 10);
-  const result = await startSignIn(rollNo, String(password));
+  await guardRoll(rollNo);
+  const result = await startSignIn(rollNo, String(password), undefined, await knownDevice(rollNo));
   if (!result.otp) return verified(rollNo, result.session, keyHash);
   const ticket = await newTicket(rollNo, "otp", { pending: result.pending, keyHash });
   return { otp: true, ticket, hint: result.hint };

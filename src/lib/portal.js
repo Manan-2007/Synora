@@ -19,7 +19,7 @@ import { api } from "./api.js";
 import { deriveKey } from "./auth.js";
 import { refresh as reloadFromServer } from "./sync.js";
 
-let state = { loaded: false, online: false, ready: false, link: null };
+let state = { loaded: false, online: false, ready: false, link: null, admin: false };
 const listeners = new Set();
 
 function set(next) {
@@ -60,7 +60,7 @@ export async function loadPortal() {
   if (!token) { set({ online: false, ready: false, link: null }); return state; }
   try {
     const res = await api.portalStatus(token);
-    if (res.ok && res.body) set({ online: true, ready: !!res.body.ready, link: res.body.link || null });
+    if (res.ok && res.body) set({ online: true, ready: !!res.body.ready, link: res.body.link || null, admin: !!res.body.admin });
     else set({ online: res.status !== 401, ready: false, link: null });
   } catch {
     set({ online: false });
