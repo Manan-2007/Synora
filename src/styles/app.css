@@ -3117,3 +3117,64 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .admin-stats > div:first-child { border-top: 0; }
 .admin-stats dt { color: var(--color-text-muted); }
 .admin-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---- Attendance register (components/AttendanceRegister.jsx) ---- */
+.areg-filters { display: flex; flex-direction: column; gap: 10px; }
+.areg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.areg-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 6px 12px; border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-muted); font: inherit; font-size: 0.8125rem; font-weight: var(--weight-semibold);
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.areg-chip:hover { border-color: var(--color-border-strong); color: var(--color-text); }
+.areg-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.areg-chip.is-on { border-color: var(--subject, var(--color-brand)); color: var(--color-text);
+  background: color-mix(in srgb, var(--subject, var(--color-brand)) 16%, var(--color-surface)); }
+.areg-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--subject, var(--color-text-muted)); }
+.areg-absent { font-size: var(--text-small); }
+
+.areg-month { display: flex; flex-direction: column; gap: 8px; }
+.areg-month__head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px;
+  padding: 8px 2px; background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+}
+.areg-month__head strong { font-family: var(--font-heading); font-size: 1rem; }
+.areg-month__head span { font-size: var(--text-small); color: var(--color-text-muted); }
+
+.areg-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.areg-day {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: start;
+  padding: 10px 12px; border-radius: 14px;
+  background: var(--color-surface-sunken); border: 1px solid transparent; border-left: 3px solid transparent;
+}
+.areg-day.has-absence { border-left-color: var(--status-high); }
+.areg-day.is-today { border-color: var(--color-brand); border-left-color: var(--color-brand); }
+.areg-date { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding-top: 2px; }
+.areg-date__num { font-family: var(--font-heading); font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.areg-date__dow { font-size: 0.75rem; font-weight: var(--weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
+.areg-date__rel { margin-top: 3px; font-size: 0.6875rem; color: var(--color-brand); font-weight: var(--weight-semibold); }
+
+.areg-classes { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.areg-class { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 28px; }
+.areg-class__name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.875rem; font-weight: var(--weight-medium); }
+.areg-class__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.areg-marks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.areg-mark {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--radius-pill);
+  font-size: 0.75rem; font-weight: var(--weight-semibold);
+}
+.areg-mark b { display: none; }
+.areg-mark.is-p { color: var(--status-low-text); background: color-mix(in srgb, var(--status-low) 18%, transparent); }
+.areg-mark.is-a { color: var(--status-high-text); background: color-mix(in srgb, var(--status-high) 20%, transparent); }
+.areg-mark.is-dl, .areg-mark.is-ml { color: var(--status-medium-text); background: color-mix(in srgb, var(--status-medium) 20%, transparent); }
+.areg-empty { margin: 0; padding: 24px; text-align: center; color: var(--color-text-muted); font-size: var(--text-small); }
+
+@media (max-width: 520px) {
+  .areg-day { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; padding: 10px; }
+  .areg-mark { padding: 3px 8px; min-width: 26px; justify-content: center; }
+  .areg-mark b { display: inline; }
+  .areg-mark span { display: none; }
+}

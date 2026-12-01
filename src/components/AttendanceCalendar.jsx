@@ -38,7 +38,7 @@ const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
 /* One request per sync: the register only changes when the server syncs. */
 let cache = { key: null, data: null };
-async function loadRegister() {
+export async function loadRegister() {
   const key = (portalState().link || {}).lastOkAt || "none";
   if (cache.key === key && cache.data) return cache.data;
   const res = await api.portalRegister(api.token());

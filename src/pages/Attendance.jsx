@@ -10,6 +10,7 @@ import { analyse, attendanceTarget, countsFor, isSynced, setCounts, stepCount } 
 import { portalState, subscribePortal, loadPortal, syncPortalNow, ago } from "../lib/portal.js";
 import { toastSyncResult, ReconnectDialog } from "../components/PortalCard.jsx";
 import AttendanceCalendar from "../components/AttendanceCalendar.jsx";
+import AttendanceRegister from "../components/AttendanceRegister.jsx";
 import { clamp } from "../lib/util.js";
 import { toast } from "../lib/toast.js";
 import { subjectVar } from "../lib/colors.js";
@@ -277,6 +278,10 @@ export default function Attendance() {
     modal.open({ title: subject.name, size: "lg", content: <AttendanceCalendar subjectId={subjectId} code={codeOf(subjectId)} /> });
   }
 
+  function openRegister() {
+    modal.open({ title: "Attendance register", size: "lg", content: <AttendanceRegister /> });
+  }
+
   async function syncNow() {
     setSyncing(true);
     toastSyncResult(await syncPortalNow());
@@ -351,6 +356,9 @@ export default function Attendance() {
                   <span>{"From Chalkpad" + (link.sessionName ? " (" + link.sessionName + ")" : "") + " · updated " + (link.lastOkAt ? ago(link.lastOkAt) : "—")}</span>
                   <button type="button" className="btn btn--ghost btn--sm" onClick={syncNow} disabled={syncing}>
                     {syncing ? "Syncing…" : "Sync now"}
+                  </button>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={openRegister}>
+                    <Icon name="list" size={15} />Register
                   </button>
                 </div>
               ) : link && link.state === "active" && !link.mapped ? (
