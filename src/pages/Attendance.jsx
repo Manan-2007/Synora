@@ -352,14 +352,18 @@ export default function Attendance() {
               </p>
               {linked ? (
                 <div className="att-card__source">
-                  <Icon name="cloudCheck" size={15} />
-                  <span>{"From Chalkpad" + (link.sessionName ? " (" + link.sessionName + ")" : "") + " · updated " + (link.lastOkAt ? ago(link.lastOkAt) : "—")}</span>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={syncNow} disabled={syncing}>
-                    {syncing ? "Syncing…" : "Sync now"}
-                  </button>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={openRegister}>
-                    <Icon name="list" size={15} />Register
-                  </button>
+                  <span className="att-card__source-text">
+                    <Icon name="cloudCheck" size={15} />
+                    <span>{"From Chalkpad" + (link.sessionName ? " (" + link.sessionName + ")" : "") + " · updated " + (link.lastOkAt ? ago(link.lastOkAt) : "—")}</span>
+                  </span>
+                  <span className="att-card__source-actions">
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={syncNow} disabled={syncing}>
+                      {syncing ? "Syncing…" : "Sync now"}
+                    </button>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={openRegister}>
+                      <Icon name="list" size={15} />Register
+                    </button>
+                  </span>
                 </div>
               ) : link && link.state === "active" && !link.mapped ? (
                 <p className="att-card__source">

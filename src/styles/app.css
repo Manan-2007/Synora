@@ -2891,7 +2891,14 @@ body.app::before {
   font-size: var(--text-small);
   color: var(--color-text-muted);
 }
-.att-card__source .btn { margin-left: auto; }
+.att-card__source > .btn { margin-left: auto; }
+.att-card__source-text { display: inline-flex; align-items: flex-start; gap: var(--space-8); min-width: 0; flex: 1 1 220px; }
+.att-card__source-text > svg { flex: none; margin-top: 2px; }
+.att-card__source-actions { display: flex; gap: var(--space-8); margin-left: auto; }
+@media (max-width: 560px) {
+  .att-card__source-actions { flex: 1 1 100%; margin-left: 0; }
+  .att-card__source-actions .btn { flex: 1 1 0; justify-content: center; }
+}
 
 .att-card__actions { align-items: center; }
 .att-card__actions .badge { margin-right: var(--space-4); }
