@@ -91,13 +91,27 @@ async function getLink(conn, userId) {
   return rows[0] || null;
 }
 
+/* The last day each subject has attendance up to. Chalkpad's summary
+   page gives a "TO" date, but it can lag far behind the register (it
+   said 24 Sept for a subject marked through 1 Dec), so the newest class
+   in the register wins whenever there is one. */
+export function markedDates(subjects, register) {
+  if (!register || typeof register !== "object") return subjects;
+  return subjects.map((s) => {
+    const list = register[s.code];
+    if (!Array.isArray(list) || !list.length) return s;
+    const last = list.reduce((m, c) => (c[0] > m ? c[0] : m), "");
+    return last && (!s.to || last > s.to) ? { ...s, to: last } : s;
+  });
+}
+
 /* What the app sees: never the session itself. */
 export async function status(userId) {
   const row = await getLink(pool, userId);
   if (!row) return { ready: portalReady(), link: null };
   const pendingFresh = row.pending_data && row.pending_at &&
     Date.now() - new Date(iso(row.pending_at)).getTime() < PENDING_MIN * 60000;
-  const subjects = parseJSON(row.snapshot, []);
+  const subjects = markedDates(parseJSON(row.snapshot, []), parseJSON(row.register, null));
   let suggestions = null;
   if (row.state === "active" && !row.mapped) {
     const [mine] = await pool.query("SELECT id, name FROM subjects WHERE user_id = ? ORDER BY position", [userId]);
