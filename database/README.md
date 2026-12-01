@@ -294,7 +294,7 @@ Synora sign-up: on the sign-in page they type their roll number and Chalkpad pas
 * `profiles.class_name` is the student's class ("CSE-AIML 3G3"), asked at setup: the weekly
   timetable PDF opens on that page by itself.
 * Moving an existing database over to roll numbers: `database/clear-accounts.sql` deletes every
-  account but the demo one (back up first; it can't be undone).
+  old username account, keeping roll-number accounts and the demo (back up first; it can't be undone).
 
 ---
 
