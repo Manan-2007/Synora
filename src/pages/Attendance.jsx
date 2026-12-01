@@ -242,6 +242,19 @@ export default function Attendance() {
     const map = (link && link.map) || {};
     return Object.keys(map).find((c) => map[c] === subjectId) || null;
   };
+  /* The last day Chalkpad has attendance for, per subject (the "TO" date on
+     its attendance page): how far the teacher has uploaded. */
+  const markedTo = (subjectId) => {
+    const code = codeOf(subjectId);
+    const p = code && ((link && link.subjects) || []).find((x) => x.code === code);
+    return p && p.to ? p.to : null;
+  };
+  const markedLabel = (date) => {
+    const d = new Date(date + "T00:00:00");
+    const days = Math.round((new Date(new Date().toDateString()) - d) / 864e5);
+    const when = d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    return "Marked till " + when + (days === 0 ? " (today)" : days === 1 ? " (yesterday)" : days > 1 ? " (" + days + " days ago)" : "");
+  };
   function openCalendar(subjectId) {
     const subject = store.subjects.byId(subjectId);
     if (!subject) return;
@@ -370,6 +383,12 @@ export default function Attendance() {
                         <div className="att-card__title">
                           <h2 className="att-card__name">{r.subject}</h2>
                           {fromPortal && <span className="att-card__tag" title="Filled in from Chalkpad"><Icon name="cloudCheck" size={12} />Chalkpad</span>}
+                          {fromPortal && markedTo(r.subjectId) && (
+                            <span className={"att-card__marked" + (Math.round((Date.now() - new Date(markedTo(r.subjectId) + "T00:00:00")) / 864e5) > 7 ? " is-stale" : "")}
+                              title="The last day your teacher has uploaded attendance for, on Chalkpad">
+                              <Icon name="calendar" size={12} />{markedLabel(markedTo(r.subjectId))}
+                            </span>
+                          )}
                         </div>
                         <div className="att-card__actions">
                           <button type="button" className="icon-btn" aria-label={"Edit " + r.subject}
