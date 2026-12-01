@@ -764,7 +764,7 @@ export async function adminStats() {
       MAX(CASE WHEN state = 'active' THEN TIMESTAMPDIFF(MINUTE, linked_at, last_ok_at) END) AS longest_alive
     FROM portal_links`);
   const [ended] = await pool.query(`SELECT TIMESTAMPDIFF(MINUTE, linked_at, last_ok_at) AS lived,
-      TIMESTAMPDIFF(MINUTE, linked_at, ended_at) AS until
+      TIMESTAMPDIFF(MINUTE, linked_at, ended_at) AS ended_after
     FROM portal_session_ends WHERE linked_at IS NOT NULL ORDER BY lived`);
   const [errors] = await pool.query(`SELECT last_error AS error, COUNT(*) AS n FROM portal_links
     WHERE last_error IS NOT NULL GROUP BY last_error ORDER BY n DESC LIMIT 6`);
@@ -779,7 +779,7 @@ export async function adminStats() {
       expired: ended.length,
       shortestHours: lived.length ? hours(lived[0]) : null,
       medianHours: lived.length ? hours(lived[Math.floor(lived.length / 2)]) : null,
-      endedWithinHours: ended.length ? hours(Math.max(...ended.map((r) => r.until || 0))) : null,
+      endedWithinHours: ended.length ? hours(Math.max(...ended.map((r) => r.ended_after || 0))) : null,
     },
     errors: errors.map((r) => ({ error: r.error, n: Number(r.n) })),
     signInsLastHour: Number(attempts.n) || 0,
