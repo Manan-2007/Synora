@@ -12,8 +12,6 @@ import { session, profile } from "./lib/storage.js";
 const PAGES = {
   AppLayout: () => import("./layouts/AppLayout.jsx"),
   Login: () => import("./pages/auth/Login.jsx"),
-  Signup: () => import("./pages/auth/Signup.jsx"),
-  Forgot: () => import("./pages/auth/Forgot.jsx"),
   Reset: () => import("./pages/auth/Reset.jsx"),
   Onboarding: () => import("./pages/onboarding/Onboarding.jsx"),
   Dashboard: () => import("./pages/Dashboard.jsx"),
@@ -30,8 +28,6 @@ const PAGES = {
 };
 const AppLayout = lazy(PAGES.AppLayout);
 const Login = lazy(PAGES.Login);
-const Signup = lazy(PAGES.Signup);
-const Forgot = lazy(PAGES.Forgot);
 const Reset = lazy(PAGES.Reset);
 const Onboarding = lazy(PAGES.Onboarding);
 const Dashboard = lazy(PAGES.Dashboard);
@@ -88,8 +84,10 @@ export default function App() {
     <Routes>
       <Route path="/" element={<GuestOnly key="landing"><Landing /></GuestOnly>} />
       <Route path="/login" element={<GuestOnly key="login"><Login /></GuestOnly>} />
-      <Route path="/signup" element={<GuestOnly key="signup"><Signup /></GuestOnly>} />
-      <Route path="/forgot" element={<GuestOnly key="forgot"><Forgot /></GuestOnly>} />
+      {/* Accounts come from Chalkpad now: no sign-up form, and the password
+          is reset on Chalkpad. Old links land on the sign-in page. */}
+      <Route path="/signup" element={<Navigate to="/login" replace />} />
+      <Route path="/forgot" element={<Navigate to="/login" replace />} />
       <Route path="/reset" element={<Reset />} />
       <Route path="/onboarding" element={<Onboarding />} />
       <Route element={<AppLayout />}>

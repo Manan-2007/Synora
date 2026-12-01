@@ -33,10 +33,13 @@ CREATE TABLE IF NOT EXISTS users (
   first_name    VARCHAR(60)   NOT NULL,
   last_name     VARCHAR(60)   NOT NULL,
   email         VARCHAR(255)  NOT NULL,
+  roll_no       VARCHAR(20)   NULL,              -- college roll number: signs in with Chalkpad's password
   password_hash CHAR(60)      NOT NULL,          -- bcrypt, never the password itself
+  portal_key_hash CHAR(60)    NULL,              -- bcrypt of the key from the Chalkpad password
   created_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
-  UNIQUE KEY uq_users_username (username)
+  UNIQUE KEY uq_users_username (username),
+  UNIQUE KEY uq_users_roll (roll_no)
 );
 
 -- A signed-in browser holds one of these tokens. Signing out deletes it.
@@ -56,6 +59,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   avatar_id         VARCHAR(40)  NULL,           -- e.g. 'avatar-03' or a colour name like 'sage'
   program           VARCHAR(120) NOT NULL DEFAULT '',
   semester          VARCHAR(20)  NOT NULL DEFAULT '',
+  class_name        VARCHAR(40)  NOT NULL DEFAULT '',   -- e.g. 'CSE-AIML 3G3', as on the college timetable
   target_attendance TINYINT UNSIGNED NOT NULL DEFAULT 75,
   appearance        ENUM('light', 'dark') NOT NULL DEFAULT 'light',
   time_format       ENUM('auto', '12h', '24h') NOT NULL DEFAULT 'auto',   -- how times are shown
@@ -158,6 +162,7 @@ CREATE TABLE IF NOT EXISTS attendance (
   attended   INT UNSIGNED NOT NULL DEFAULT 0,
   dl         SMALLINT UNSIGNED NOT NULL DEFAULT 0, -- duty leave: absences counted as present
   ml         SMALLINT UNSIGNED NOT NULL DEFAULT 0, -- medical leave: the same, for illness
+  synced_at  DATETIME(3)  NULL,                    -- set when the counts come from the college portal
   position   INT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, id),
   CONSTRAINT fk_attendance_user    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
@@ -306,4 +311,48 @@ CREATE TABLE IF NOT EXISTS password_resets (
   expires_at DATETIME(3)  NOT NULL,
   PRIMARY KEY (token_hash),
   CONSTRAINT fk_resets_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+-- A linked college portal (Chalkpad Pro), at most one per account. The
+-- portal session is sealed (AES-256-GCM, key from the PORTAL_SECRET
+-- environment variable); the password itself is never stored.
+-- subject_map: portal course code → Synora subject id, or "skip".
+-- snapshot: the portal's attendance at the last successful sync; register:
+-- every class this semester (the calendar); grade_card: the parsed grade card.
+CREATE TABLE IF NOT EXISTS portal_links (
+  user_id      INT UNSIGNED NOT NULL,
+  roll_no      VARCHAR(30)  NOT NULL DEFAULT '',
+  state        ENUM('pending', 'active', 'expired') NOT NULL DEFAULT 'pending',
+  session_data TEXT         NULL,
+  pending_data TEXT         NULL,                 -- between the password and the OTP
+  pending_at   DATETIME(3)  NULL,
+  subject_map  JSON         NULL,
+  mapped       BOOLEAN      NOT NULL DEFAULT FALSE,
+  snapshot     JSON         NULL,
+  session_name VARCHAR(40)  NULL,
+  register     JSON         NULL,
+  grade_card   JSON         NULL,
+  grades_checked_at DATETIME(3) NULL,
+  linked_at    DATETIME(3)  NULL,
+  last_sync_at DATETIME(3)  NULL,
+  last_ok_at   DATETIME(3)  NULL,
+  last_error   VARCHAR(200) NULL,
+  next_sync_at DATETIME(3)  NULL,
+  PRIMARY KEY (user_id),
+  KEY ix_portal_due (state, next_sync_at),
+  CONSTRAINT fk_portal_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+-- A roll-number sign-in in progress (between the password and the OTP, and
+-- then "new account or existing one?"). id is the SHA-256 of the ticket
+-- the browser holds; data is sealed like portal_links.session_data.
+CREATE TABLE IF NOT EXISTS portal_signins (
+  id         CHAR(64)     NOT NULL,
+  roll_no    VARCHAR(30)  NOT NULL,
+  state      ENUM('otp', 'verified') NOT NULL,
+  data       TEXT         NOT NULL,
+  attempts   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY ix_signins_created (created_at)
 );

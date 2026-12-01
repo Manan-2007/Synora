@@ -19,6 +19,7 @@ function freshDraft(p) {
     avatar: p.avatar || null,
     program: p.program || "",
     semester: p.semester || "",
+    className: p.className || "",
     subjects: store.get("subjects").map((s) => ({
       id: s.id,
       name: s.name,
@@ -60,6 +61,7 @@ export function tidy(draft) {
   return {
     ...draft,
     program: String(draft.program).trim(),
+    className: String(draft.className || "").trim().replace(/\s+/g, " "),
     subjects: draft.subjects.map((s) => ({ ...s, name: String(s.name).trim() })),
   };
 }
@@ -72,6 +74,7 @@ export function persistAnswers(d, complete) {
     avatar: d.avatar,
     program: d.program,
     semester: d.semester,
+    className: d.className,
     targetAttendance: d.targetAttendance,
     appearance: d.appearance,
     onboarded: complete ? true : profile.get().onboarded,

@@ -26,6 +26,13 @@ export function attendanceTarget() {
   return Number(profile.get().targetAttendance) || 75;
 }
 
+/* Counts the college portal fills in (server/portal.js sets syncedAt):
+   the app shows them but doesn't change them by hand. */
+export function isSynced(subjectId) {
+  const row = store.get("attendance").find((r) => r.subjectId === subjectId);
+  return !!(row && row.syncedAt);
+}
+
 export function countsFor(subjectId) {
   return store.get("attendance").find((r) => r.subjectId === subjectId) ||
     { total: 0, attended: 0, dl: 0, ml: 0 };
@@ -57,6 +64,7 @@ export function setCounts(subjectId, held, attended, dl, ml) {
    would push attended + DL + ML past held does nothing — leave can only
    cover a class you were absent for. */
 export function stepCount(subjectId, which, delta) {
+  if (isSynced(subjectId)) return;
   const c = fitCounts(countsFor(subjectId));
   if (which === "held") {
     c.total = Math.max(0, c.total + delta);
@@ -156,7 +164,7 @@ export function classesToMark(now = new Date()) {
   return store.get("timetable")
     .filter((c) => c.day === todayName() && c.endTime && c.endTime <= time && c.lastMarked !== today)
     .map((c) => ({ c, s: store.subjects.byId(c.subjectId) }))
-    .filter(({ s }) => s && s.trackAttendance)
+    .filter(({ s }) => s && s.trackAttendance && !isSynced(s.id))
     .sort((a, b) => (a.c.startTime < b.c.startTime ? -1 : 1))
     .map(({ c, s }) => ({
       id: c.id, subject: s.name, color: s.color, room: c.room || "", hours: classHours(c),
@@ -174,6 +182,7 @@ export function markClass(classId, outcome, date = todayISO()) {
   const entry = store.get("timetable").find((c) => c.id === classId);
   if (!entry || !["attended", "missed", "cancelled"].includes(outcome)) return null;
   if (entry.lastMarked && entry.lastMarked >= date) return null;
+  if (isSynced(entry.subjectId)) return null;   // the portal counts it
   const hours = classHours(entry);
   const row = fitCounts(countsFor(entry.subjectId));
   let { total, attended } = row;

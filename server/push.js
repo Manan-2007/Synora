@@ -11,6 +11,9 @@
        you attend?" with Attended / Missed buttons (public/sw.js); the
        answer counts the class's length in hours
      • from 7 am, once a day → what's due today
+     • Friday from 6 pm (Saturday morning at the latest), once a week →
+       "Same timetable next week?": the college puts out a new
+       class-wise PDF every week, and the dashboard takes it from there
    push_sent remembers what went out, so a class is announced once
    however many ticks see it.
 
@@ -82,7 +85,7 @@ function localNow(tz, now) {
   return { day: parts.weekday, date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 
-async function once(userId, key) {
+export async function once(userId, key) {
   const [r] = await pool.query("INSERT IGNORE INTO push_sent (user_id, `key`) VALUES (?, ?)", [userId, key.slice(0, 120)]);
   return r.affectedRows === 1;
 }
@@ -102,9 +105,13 @@ export async function tick(now = new Date()) {
     };
     const t = localNow(tz, now);
 
+    /* synced: the subject's attendance comes from the college portal
+       (server/portal.js), so there is nothing to ask after class. */
     const [classes] = await pool.query(
       `SELECT c.id, TIME_FORMAT(c.start_time, '%H:%i') AS start, TIME_FORMAT(c.end_time, '%H:%i') AS end,
-              DATE_FORMAT(c.last_marked, '%Y-%m-%d') AS marked, c.room, s.name, s.track_attendance AS tracked
+              DATE_FORMAT(c.last_marked, '%Y-%m-%d') AS marked, c.room, s.name, s.track_attendance AS tracked,
+              EXISTS (SELECT 1 FROM attendance a WHERE a.user_id = c.user_id AND a.subject_id = c.subject_id
+                      AND a.synced_at IS NOT NULL) AS synced
        FROM timetable_classes c JOIN subjects s ON s.user_id = c.user_id AND s.id = c.subject_id
        WHERE c.user_id = ? AND c.day = ? AND c.start_time IS NOT NULL`, [userId, t.day]);
     for (const c of classes) {
@@ -122,7 +129,7 @@ export async function tick(now = new Date()) {
     /* After the class: did you go? Asked once, only for subjects that
        track attendance and only while nobody has answered it today. */
     for (const c of classes) {
-      if (!c.tracked || !c.end || c.marked === t.date) continue;
+      if (!c.tracked || c.synced || !c.end || c.marked === t.date) continue;
       const [sh, sm] = c.start.split(":").map(Number);
       const [eh, em] = c.end.split(":").map(Number);
       const endMin = eh * 60 + em;
@@ -135,6 +142,22 @@ export async function tick(now = new Date()) {
         actions: [{ action: "attended", title: "Attended" }, { action: "missed", title: "Missed" }],
         attend: { classId: c.id, date: t.date },
       });
+    }
+
+    /* The weekly timetable question, for accounts that have a timetable. */
+    if ((t.day === "Friday" && t.minutes >= 18 * 60) || (t.day === "Saturday" && t.minutes >= 9 * 60)) {
+      const ahead = t.day === "Friday" ? 3 : 2;
+      const next = new Date(t.date + "T00:00:00Z");
+      next.setUTCDate(next.getUTCDate() + ahead);
+      if (classes.length || (await pool.query("SELECT 1 FROM timetable_classes WHERE user_id = ? LIMIT 1", [userId]))[0].length) {
+        if (await once(userId, "week:" + next.toISOString().slice(0, 10))) {
+          sent += await sendToUser(userId, {
+            title: "Same timetable next week?",
+            body: "If the college's new timetable changed, upload the PDF and Synora updates your classes and reminders.",
+            tag: "week-check", url: "/dashboard",
+          });
+        }
+      }
     }
 
     if (t.minutes >= 7 * 60) {

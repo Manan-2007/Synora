@@ -21,6 +21,8 @@ import { demo } from "../lib/demo.js";
 import ColorPicker from "../components/ColorPicker.jsx";
 import { nextColor, subjectVar } from "../lib/colors.js";
 import EmptyArt from "../components/EmptyArt.jsx";
+import PortalCard from "../components/PortalCard.jsx";
+import ClassField from "../components/ClassField.jsx";
 
 /* =========================================================
    Settings — who you are, what you study, how it looks, and
@@ -41,6 +43,7 @@ function formFrom(p) {
     email: p.email,
     program: p.program,
     semester: String(p.semester),
+    className: p.className || "",
     targetAttendance: String(p.targetAttendance || ""),
   };
 }
@@ -329,7 +332,8 @@ function RemindersCard() {
       </div>
       <div className="card__body stack" style={{ gap: 12 }}>
         <p className="text-small muted" style={{ margin: 0 }}>
-          A notification before each class, a “Did you attend?” after it, and each morning for what's due that day.
+          A notification before each class, a “Did you attend?” after it (not for subjects Chalkpad fills in), and
+          each morning for what's due that day.
         </p>
         {state === "unsupported" && (
           <p className="text-small" style={{ margin: 0 }}>This browser can't show notifications.</p>
@@ -379,6 +383,9 @@ export default function Settings() {
   const modal = useModal();
   const navigate = useNavigate();
   const p = profile.get();
+  /* An account made by signing in with a roll number: its username is the
+     roll number and its password is the Chalkpad one. */
+  const rollAccount = !!p.rollNo && String(p.username).toLowerCase() === String(p.rollNo).toLowerCase();
   const subjects = store.subjects.all();
   const [form, setForm] = useState(() => formFrom(p));
   const [profileError, setProfileError] = useState("");
@@ -400,6 +407,7 @@ export default function Settings() {
       email,
       program: form.program.trim(),
       semester: form.semester,
+      className: form.className.trim().replace(/\s+/g, " "),
       targetAttendance: isNaN(target) ? 75 : clamp(target, 0, 100),
     });
     refresh();
@@ -471,9 +479,15 @@ export default function Settings() {
                 </div>
                 <div className="form-grid">
                   <div className="field" style={{ margin: 0 }}>
-                    <span className="field__label">Username</span>
+                    <span className="field__label">{rollAccount ? "Roll number" : "Username"}</span>
                     <p className="settings-static">{p.username || "—"}</p>
-                    <p className="field__hint">Your username identifies your workspace and can't be changed.</p>
+                    <p className="field__hint">
+                      {rollAccount
+                        ? "You sign in with your roll number and Chalkpad password."
+                        : p.rollNo
+                          ? "You can also sign in with roll number " + p.rollNo + " and your Chalkpad password."
+                          : "Your username identifies your workspace and can't be changed."}
+                    </p>
                   </div>
                   <TextField label="Email" id="s-email" type="email" placeholder="you@example.com"
                     value={form.email} onChange={setField("email")} maxLength={254} />
@@ -490,6 +504,8 @@ export default function Settings() {
                     </select>
                   </label>
                 </div>
+                <ClassField id="s-class" value={form.className} program={form.program} semester={form.semester}
+                  onChange={setField("className")} />
                 <div className="form-grid">
                   <label className="field" style={{ margin: 0 }}>
                     <span className="field__label">Target attendance %</span>
@@ -643,6 +659,7 @@ export default function Settings() {
           </div>
 
           {/* ---- Account ---- */}
+          {!demo.isCurrent() && <PortalCard />}
           <RemindersCard />
           <InstallCard />
 
@@ -655,13 +672,19 @@ export default function Settings() {
               </p>
               <div className="row row--wrap" style={{ gap: 12 }}>
                 <button type="button" className="btn btn--ghost" onClick={signOut}>Sign out</button>
-                {!demo.isCurrent() && (
+                {!demo.isCurrent() && !rollAccount && (
                   <button type="button" className="btn btn--ghost"
                     onClick={() => modal.open({ title: "Change password", size: "sm", content: <PasswordForm /> })}>
                     Change password
                   </button>
                 )}
               </div>
+              {rollAccount && (
+                <p className="text-small muted" style={{ margin: 0 }}>
+                  Your password is your Chalkpad password. To change it, change it on Chalkpad: the next time you
+                  sign in here, Synora checks the new one with Chalkpad.
+                </p>
+              )}
               {demo.isCurrent() ? (
                 <p className="text-small muted" style={{ margin: 0 }}>
                   This is the shared demo account, so its password can't be changed and it can't be deleted.

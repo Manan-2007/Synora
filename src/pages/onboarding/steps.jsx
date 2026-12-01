@@ -1,4 +1,5 @@
 import AvatarPicker from "../../components/AvatarPicker.jsx";
+import ClassField from "../../components/ClassField.jsx";
 import { AvatarArt } from "../../components/AvatarArt.jsx";
 
 const PROGRAMS = [
@@ -46,7 +47,7 @@ export function AcademicStep({ draft, update, headingRef }) {
   return (
     <>
       <StepHead headingRef={headingRef} title="Your course"
-        sub="This is what your dashboard greets you with, and it keeps your grades in the right context." />
+        sub="Your dashboard greets you with it, your grades stay in context, and your class picks your page of the college timetable." />
       <div className="ob-fields">
         <div className="field">
           <label className="field__label" htmlFor="ob-program">What program are you in?</label>
@@ -65,6 +66,8 @@ export function AcademicStep({ draft, update, headingRef }) {
             {SEMESTERS.map((s, i) => <option key={s} value={String(i + 1)}>{s}</option>)}
           </select>
         </div>
+        <ClassField id="ob-class" value={draft.className} program={draft.program} semester={draft.semester}
+          onChange={(className) => update({ className })} />
       </div>
     </>
   );

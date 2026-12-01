@@ -1,0 +1,382 @@
+/* =========================================================
+   Chalkpad Pro — the college portal behind cuiet.codebrigade.in.
+
+   Synora talks to it the way the official phone app does, through
+   its mobile API (the website itself sits behind a captcha). There
+   is no public documentation: the calls below were worked out from
+   two open-source student projects (BunkWise, Presynce) and checked
+   against a real account with chalkpad-probe in December 2026.
+
+     sign in    POST /mobilev2/appLoginAuthV2   roll no + password
+                  status "1" signed in, "4" an OTP was emailed,
+                  "0" wrong details, "8" password expired
+                POST /mobilev2/verifyOtp        the emailed OTP
+                POST /mobilev2/savetoken        → the token every data
+                                                  call needs
+     attendance POST /mobilev2/commonPage       commonPageId 28: one box
+                                                  per subject (held,
+                                                  attended, DL, ML, %);
+                                                  "Attendance Not Uploaded"
+                                                  for a semester with none yet
+     register   POST /mobilev2/showAttendance   (sets the web cookie) then
+                POST /chalkpadpro/studentDetails/getAttendanceRegister:
+                                                  every class, its date,
+                                                  period and P / X / DL / ML
+     grades     POST /mobilev2/commonPage       commonPageId 31: the grade
+                                                  card, every semester
+     semesters  POST /mobilev2/getAllSession    every academic session with
+                                                  its dates; the same token
+                                                  reads any of them, so a new
+                                                  semester needs no new sign-in
+
+   Only reads, never writes. The password is used for the one
+   sign-in request and never kept; what is kept (encrypted, see
+   portal.js) is the session the portal hands back.
+   ========================================================= */
+
+import crypto from "node:crypto";
+
+/* CUIET's code on the login page ("Mobile App Code"). Other Chalkpad
+   colleges have their own; only this one has been checked. */
+export const SCHOOL_CODE = "800002";
+const RESOLVE_URL = "https://gdemo.schoolpad.in/mobile/getClientDetails";
+const UA = "Dalvik/2.1.0 (Linux; U; Android 10; SM-G960F)";
+const TIMEOUT_MS = 15000;
+
+/* A failure the app can explain. code: wrong-credentials, password-expired,
+   wrong-otp, otp-expired, expired (the saved session no longer works),
+   portal-down, unexpected. */
+export class PortalError extends Error {
+  constructor(code, message) {
+    super(message || code);
+    this.code = code;
+  }
+}
+
+/* Messages from the portal can carry a half-masked email: keep them short
+   and mask long digit runs. */
+const clean = (s) => String(s || "").replace(/\d{6,}/g, "…").slice(0, 160);
+
+function cookieHeader(cookies) {
+  return Object.entries(cookies || {}).map(([k, v]) => `${k}=${v}`).join("; ");
+}
+
+/* POST form fields; returns { status, text, json } and folds any cookies
+   the portal sets into `cookies`. A 5xx means the portal is in trouble,
+   except where `allowError` says that call answers 500 by habit. */
+async function post(url, fields, cookies, { allowError = false } = {}) {
+  const headers = { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", Accept: "*/*" };
+  if (cookies && Object.keys(cookies).length) headers.Cookie = cookieHeader(cookies);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST", headers, body: new URLSearchParams(fields).toString(),
+      redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new PortalError("portal-down", err.name === "TimeoutError" ? "The portal took too long to answer." : "Couldn't reach the portal.");
+  }
+  const text = await res.text();
+  if (cookies) {
+    const set = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+    for (const c of set) {
+      const pair = c.split(";")[0];
+      const i = pair.indexOf("=");
+      if (i > 0) cookies[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
+    }
+  }
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* HTML */ }
+  if (res.status >= 500 && !allowError) throw new PortalError("portal-down", "The portal is having trouble (HTTP " + res.status + ").");
+  return { status: res.status, text, json };
+}
+
+const firstOf = (data) => (Array.isArray(data) ? data[0] : data) || null;
+
+/* School code → the college's portal address. */
+export async function resolveBase(code = SCHOOL_CODE) {
+  const r = await post(RESOLVE_URL, { schoolCode: code });
+  const item = Array.isArray(r.json) ? r.json[0] : null;
+  if (!item || !/^[a-z0-9-]+$/i.test(item.client_abbr || "") || !/^[a-z0-9.-]+$/i.test(item.baseUrl || "")) {
+    throw new PortalError("unexpected", "Couldn't look up the college.");
+  }
+  return `https://${item.client_abbr}.${item.baseUrl}`;
+}
+
+/* The parts of the signed-in user every later call needs. */
+function userPart(u) {
+  return {
+    userId: String(u.userId),
+    sessionId: String(u.sessionId ?? ""),
+    roleId: String(u.roleId ?? ""),
+    studentId: u.studentId ? String(u.studentId) : null,
+    apiKey: u.apiKey ? String(u.apiKey) : null,
+  };
+}
+
+/* Step 1: roll number + password.
+   → { otp: true, pending, hint }  an OTP was emailed; keep `pending`
+   → { otp: false, session }       signed in without one */
+export async function startSignIn(rollNo, password, code = SCHOOL_CODE) {
+  const base = await resolveBase(code);
+  const deviceUUID = crypto.randomUUID().toUpperCase();
+  const cookies = {};
+  const r = await post(`${base}/mobilev2/appLoginAuthV2`,
+    { deviceIdUUID: deviceUUID, device: "android", txtUsername: rollNo, txtPassword: password }, cookies);
+  const j = r.json;
+  if (!j) throw new PortalError("unexpected", "The portal's answer wasn't readable.");
+  const status = String(j.status ?? "");
+  const user = firstOf(j.data);
+  if (status === "0") throw new PortalError("wrong-credentials", clean(j.error || j.validation || j.message));
+  if (status === "8" || String(j.verificationStatus ?? "") === "8") throw new PortalError("password-expired");
+  if (!["1", "4"].includes(status) || !user || !user.userId) {
+    throw new PortalError("unexpected", clean(j.error || j.validation || j.message) || "Unexpected answer (" + status + ").");
+  }
+
+  const pending = { base, code, deviceUUID, cookies, ...userPart(user), profile: profilePart(user), startedAt: Date.now() };
+  if (status === "1") return { otp: false, session: await finish(pending, user) };
+  /* mobileString is the masked address the OTP went to (e.g. "man****@…"). */
+  return { otp: true, pending, hint: String(j.mobileString || "").slice(0, 80) };
+}
+
+/* Step 2: the OTP from the college email. → session */
+export async function verifyOtp(pending, otp) {
+  if (!pending || Date.now() - pending.startedAt > 15 * 60 * 1000) throw new PortalError("otp-expired");
+  const cookies = { ...pending.cookies };
+  const r = await post(`${pending.base}/mobilev2/verifyOtp`,
+    { deviceIdUUID: pending.deviceUUID, OTPText: String(otp).trim(), authUserId: pending.userId }, cookies);
+  const j = r.json;
+  if (!j || String(j.status) !== "1") throw new PortalError("wrong-otp", clean(j && (j.error || j.validation || j.message)));
+  const user = firstOf(j.data) || {};
+  return finish({ ...pending, cookies }, user);
+}
+
+/* Register this "device" (as the app does) and keep what the data calls
+   need. The probe found the token from savetoken is the one commonPage
+   accepts; verifyOtp's is kept as a fallback. */
+async function finish(pending, user) {
+  const cookies = { ...pending.cookies };
+  const merged = { ...pending, ...Object.fromEntries(Object.entries(userPart({ ...pending, ...user })).filter(([, v]) => v)) };
+  const r = await post(`${pending.base}/mobilev2/savetoken`,
+    { user_id: merged.userId, roleId: merged.roleId, clientId: pending.code, deviceIdUUID: pending.deviceUUID }, cookies);
+  const tokens = [r.json && r.json.token, user.token].filter(Boolean).map(String);
+  if (!tokens.length) throw new PortalError("unexpected", "The portal didn't hand back a session token.");
+  return {
+    v: 1, base: pending.base, code: pending.code, deviceUUID: pending.deviceUUID,
+    userId: merged.userId, sessionId: merged.sessionId, roleId: merged.roleId,
+    studentId: merged.studentId, apiKey: merged.apiKey,
+    tokens: [...new Set(tokens)], cookies, profile: pending.profile || null,
+  };
+}
+
+/* The student's name and course as the login reply gives them:
+   name "MANAN …", profileDesig "(2025-BE-CSE-AI&ML-3 SEM-3 SEM)". */
+function profilePart(u) {
+  return { name: String(u.name || u.profileName || "").trim().slice(0, 120), course: String(u.profileDesig || "").trim().slice(0, 120) };
+}
+
+const DEGREES = { BE: "B.E.", BTECH: "B.Tech", MTECH: "M.Tech", BCA: "BCA", MCA: "MCA", BBA: "BBA", MBA: "MBA", BSC: "B.Sc", MSC: "M.Sc", BA: "B.A.", BPHARM: "B.Pharm" };
+const capitalise = (w) => (w.length <= 2 && !/[aeiou]/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase());
+
+/* → { firstName, lastName, program: "B.E. CSE-AI&ML", semester: "3", branch: "CSE-AI&ML", batch: "2025" } */
+export function describeStudent(profile) {
+  const words = String((profile && profile.name) || "").split(/\s+/).filter(Boolean).map(capitalise);
+  const out = { firstName: words[0] || "", lastName: words.slice(1).join(" "), program: "", semester: "", branch: "", batch: "" };
+  const m = /^\(?\s*(\d{4})\s*-\s*([A-Za-z.]+)\s*-\s*(.+?)\s*-\s*(\d{1,2})\s*SEM/i.exec(String((profile && profile.course) || ""));
+  if (m) {
+    const degree = DEGREES[m[2].replace(/\./g, "").toUpperCase()] || m[2].toUpperCase();
+    Object.assign(out, { batch: m[1], branch: m[3].toUpperCase(), semester: String(Number(m[4])), program: degree + " " + m[3].toUpperCase() });
+  }
+  return out;
+}
+
+/* A reply that means "sign in again": {"status":"error","code":"403",
+   "message":"Your session has expired. Please login again."}. */
+function isExpiredReply(r) {
+  if (r.status === 401 || r.status === 403 || (r.status >= 300 && r.status < 400)) return true;
+  const j = r.json;
+  if (!j) return false;
+  return (j.status === "error" || String(j.status) === "0") &&
+    (String(j.code) === "403" || /expire|log\s*in|session|unauthori/i.test(String(j.message || j.error || "")));
+}
+
+const commonPage = (session, id, token, sessionId, cookies) => post(`${session.base}/mobilev2/commonPage`, {
+  commonObj: "", commonPageId: String(id), device: "android",
+  userId: session.userId, sessionId: sessionId || session.sessionId, roleId: session.roleId,
+  securityToken: token, deviceIdUUID: session.deviceUUID,
+}, cookies);
+
+/* Subject-wise attendance for `sessionId` (default: the session's own
+   semester). Tries the session's tokens in turn and puts the one that
+   worked first, so the caller can store the updated session.
+   → { subjects, session } — subjects is [] while the college hasn't
+   uploaded any attendance for that semester — or throws
+   PortalError("expired"). */
+export async function fetchAttendance(session, sessionId) {
+  const cookies = { ...session.cookies };
+  let expired = 0;
+  for (const token of session.tokens) {
+    const r = await commonPage(session, 28, token, sessionId, cookies);
+    if (isExpiredReply(r)) { expired++; continue; }
+    const content = r.json && typeof r.json.content === "string" ? r.json.content : "";
+    const subjects = parseAttendance(content);
+    if (!subjects.length && !/not\s+uploaded/i.test(plain(content))) {
+      throw new PortalError("unexpected", content ? "The attendance page changed shape." : "The portal sent no attendance.");
+    }
+    const tokens = [token, ...session.tokens.filter((t) => t !== token)];
+    return { subjects, session: { ...session, tokens, cookies } };
+  }
+  throw new PortalError(expired ? "expired" : "unexpected");
+}
+
+/* Every academic session, oldest first: [{ id, name, start, end }]. */
+export async function listSessions(session) {
+  const r = await post(`${session.base}/mobilev2/getAllSession`, {
+    userId: session.userId, roleId: session.roleId, sessionId: session.sessionId, apiKey: session.apiKey || "",
+    securityToken: session.tokens[0], deviceIdUUID: session.deviceUUID, device: "android",
+  }, { ...session.cookies });
+  let list = r.json;
+  if (!list) { try { list = JSON.parse(r.text.trim()); } catch { list = null; } }   // the reply starts with blank lines
+  if (!Array.isArray(list)) throw new PortalError(isExpiredReply(r) ? "expired" : "unexpected", "No session list.");
+  return list
+    .filter((x) => x && /^\d+$/.test(String(x.sessionId)) && /^\d{4}-\d{2}-\d{2}$/.test(x.startDate || ""))
+    .map((x) => ({ id: String(x.sessionId), name: String(x.sessionName || "").slice(0, 40), start: x.startDate, end: x.endDate || null }))
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+
+/* The semester running on `today` (YYYY-MM-DD): the newest one that has
+   started. (The portal's own "active" flag is 0 for every session.) */
+export function pickSession(list, today) {
+  const started = (list || []).filter((x) => x.start <= today);
+  return started.length ? started[started.length - 1] : null;
+}
+
+/* Every class this semester: { code: [["2026-12-01", period, "P"|"A"|"DL"|"ML"], …] }.
+   A web endpoint: a mobile call first sets the cookie it needs. That
+   call always answers HTTP 500 (December 2026) yet sets the cookie, so
+   its status is ignored. */
+export async function fetchRegister(session, sessionId) {
+  const cookies = {};
+  const token = session.tokens[0];
+  const sid = sessionId || session.sessionId;
+  await post(`${session.base}/mobilev2/showAttendance`, {
+    prevNext: "0", userId: session.userId, sessionId: sid, apiKey: session.apiKey || "",
+    roleId: session.roleId, month: "", securityToken: token, deviceIdUUID: session.deviceUUID,
+  }, cookies, { allowError: true });
+  const r = await post(`${session.base}/chalkpadpro/studentDetails/getAttendanceRegister`, {
+    studentId: session.studentId || session.userId, sessionId: sid, userId: session.userId,
+    apiKey: session.apiKey || "", roleId: session.roleId, securityToken: token, deviceIdUUID: session.deviceUUID,
+  }, cookies);
+  if (r.status !== 200) throw new PortalError("unexpected", "Register: HTTP " + r.status);
+  return parseRegister(r.text);
+}
+
+/* The grade card: [{ sem, sgpa, cgpa, subjects: [{ code, name, credits, grade }] }]. */
+export async function fetchGradeCard(session) {
+  const r = await commonPage(session, 31, session.tokens[0], null, { ...session.cookies });
+  if (isExpiredReply(r)) throw new PortalError("expired");
+  const content = r.json && typeof r.json.content === "string" ? r.json.content : "";
+  return parseGradeCard(content);
+}
+
+/* ---- Parsing commonPage 28 ----
+   <div class='tt-box-new'> … <div class='tt-period-number'><span>Database
+   Management System</span><span>24CSE0209</span></div> … <b>Delivered :&nbsp</b>104
+   … Attended, Absent, DL, ML, Total Percentage, Total Approved DL / ML. */
+
+const decode = (s) => String(s)
+  .replace(/&nbsp;?/gi, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+  .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'");
+const plain = (html) => decode(String(html).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const num = (re, s) => { const m = s.match(re); return m ? Number(m[1]) : null; };
+const CODE_RE = /^[A-Z0-9]{4,20}$/;
+
+/* "02 Jul 2026" → "2026-07-02" */
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function isoDate(s) {
+  const m = /(\d{1,2})[\s-]+([A-Za-z]{3})[A-Za-z]*[\s-]+(\d{4})/.exec(s || "");
+  if (!m || !MONTHS[m[2].toLowerCase()]) return null;
+  return `${m[3]}-${String(MONTHS[m[2].toLowerCase()]).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+export function parseAttendance(html) {
+  const out = [];
+  const boxes = String(html).split(/<div[^>]*class\s*=\s*["'][^"']*\btt-box-new\b[^"']*["'][^>]*>/i).slice(1);
+  for (const box of boxes) {
+    const head = box.match(/tt-period-number[^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>\s*<span[^>]*>([\s\S]*?)<\/span>/i);
+    if (!head) continue;
+    const name = plain(head[1]).slice(0, 100);
+    const code = plain(head[2]).replace(/[()\s]/g, "").toUpperCase();
+    const t = plain(box);
+    const held = num(/Delivered\s*:\s*(\d+)/i, t);
+    if (!name || !CODE_RE.test(code) || held === null) continue;
+    const attended = num(/\bAttended\s*:\s*(\d+)/i, t) ?? 0;
+    const dl = num(/(?<!Approved\s)\bDL\s*:\s*(\d+)/i, t) ?? 0;
+    const ml = num(/(?<!Approved\s)\bML\s*:\s*(\d+)/i, t) ?? 0;
+    const from = t.match(/From\s*:\s*(.+?)\s+TO\s*:/i);
+    const to = t.match(/TO\s*:\s*(\d{1,2}\s+\w+\s+\d{4})/i);
+    out.push({
+      code, name, held, attended, dl, ml,
+      pct: num(/Percentage\s*:\s*([\d.]+)/i, t),
+      from: from ? isoDate(from[1]) : null,
+      to: to ? isoDate(to[1]) : null,
+    });
+  }
+  return out;
+}
+
+/* ---- Parsing the register ----
+   One <thead> per subject ("<th>Database Management System<br>(24CSE0209)</th>"),
+   then one cell per class whose id carries the date and period:
+   <td id='subject_10580_2026_07_02_1'>1</td> — a running count when present,
+   X absent, DL / ML leave. */
+export function parseRegister(html) {
+  const out = {};
+  for (const sec of String(html).split(/<thead[^>]*>/i).slice(1)) {
+    const head = sec.match(/<th[^>]*>\s*[^<]+?\s*<br\s*\/?>\s*\(([A-Za-z0-9]{4,20})\)\s*<\/th>/i);
+    if (!head) continue;
+    const list = [];
+    for (const m of sec.matchAll(/<td[^>]*\bid\s*=\s*['"]subject_\d+_(\d{4})_(\d{2})_(\d{2})_(\d{1,2})['"][^>]*>([\s\S]*?)<\/td>/gi)) {
+      const v = plain(m[5]);
+      const mark = /^(\d+|p)$/i.test(v) ? "P" : /^(x|a)$/i.test(v) ? "A" : /^dl$/i.test(v) ? "DL" : /^ml$/i.test(v) ? "ML" : null;
+      if (mark) list.push([`${m[1]}-${m[2]}-${m[3]}`, Number(m[4]), mark]);
+    }
+    out[head[1].toUpperCase()] = list;
+  }
+  return out;
+}
+
+/* ---- Parsing the grade card ----
+   Rows "1 | 24CSE0101 | PROBLEM SOLVING USING PYTHON PROGRAMMING | 5.00 | A",
+   then "Study Period: 1 SEM SGPA: 8.84 CGPA: 8.84" closes each semester.
+   The header (name, roll number, parents) is skipped: only rows with a
+   course code are read. */
+const SMALL = new Set(["and", "of", "in", "the", "for", "to", "with", "using", "a", "an", "on"]);
+const KEEP = new Set(["AI", "ML", "IOT", "IT", "OS", "DBMS", "UI", "UX", "API", "C", "II", "III", "IV", "VI", "I"]);
+function titleCase(s) {
+  return String(s).toLowerCase().replace(/[a-z0-9&+#]+/gi, (w, i) => {
+    if (KEEP.has(w.toUpperCase())) return w.toUpperCase();
+    if (i > 0 && SMALL.has(w)) return w;
+    return w[0].toUpperCase() + w.slice(1);
+  });
+}
+
+export function parseGradeCard(html) {
+  const sems = [];
+  let rows = [];
+  for (const m of String(html).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => plain(c[1]));
+    const t = cells.join(" ");
+    const period = t.match(/Study\s+Period\s*:\s*(\d+)\s*SEM/i);
+    if (period) {
+      sems.push({ sem: Number(period[1]), sgpa: num(/SGPA\s*:\s*([\d.]+)/i, t), cgpa: num(/CGPA\s*:\s*([\d.]+)/i, t), subjects: rows });
+      rows = [];
+      continue;
+    }
+    const code = (cells[1] || "").toUpperCase();
+    if (cells.length >= 5 && /^\d{2}[A-Z]{2,5}\d{3,5}$/.test(code) && /^\d+(\.\d+)?$/.test(cells[3])) {
+      rows.push({ code, name: titleCase(cells[2]).slice(0, 100), credits: Number(cells[3]), grade: cells[4].toUpperCase().replace(/\s+/g, "") });
+    }
+  }
+  return sems;
+}

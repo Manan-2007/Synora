@@ -145,14 +145,19 @@ const LISTS = {
   },
   attendance: {
     table: "attendance", key: "id", needsSubject: true,
-    columns: ["id", "subject_id", "total", "attended", "dl", "ml", "position"],
+    columns: ["id", "subject_id", "total", "attended", "dl", "ml", "synced_at", "position"],
+    /* synced_at is set by the college-portal sync (server/portal.js), never
+       cleared by the app: an older copy of the app that doesn't know the
+       field must not unmark a synced row. */
+    keepIfNull: ["synced_at"],
     /* DL and ML only cover absences: attended + dl + ml ≤ total. */
     row: (a, i) => {
       const total = int(a.total);
       const attended = Math.min(int(a.attended), total);
       const dl = Math.min(int(a.dl), total - attended);
       const ml = Math.min(int(a.ml), total - attended - dl);
-      return [str(a.id, 40), a.subjectId, total, attended, Math.min(65535, dl), Math.min(65535, ml), pos(a, i)];
+      return [str(a.id, 40), a.subjectId, total, attended, Math.min(65535, dl), Math.min(65535, ml),
+        toDateTime(a.syncedAt), pos(a, i)];
     },
   },
   /* The app keeps grades as cgpa = { subjects: [...] }; changes arrive as
@@ -215,7 +220,9 @@ async function upsertRows(conn, userId, spec, items, known) {
     .map((r, i) => [userId, ...spec.row(r, i)]);
   if (!rows.length) return;
   const cols = ["user_id", ...spec.columns];
-  const updates = spec.columns.filter((c) => c !== spec.key).map((c) => `${c} = VALUES(${c})`).join(", ");
+  const keep = spec.keepIfNull || [];
+  const updates = spec.columns.filter((c) => c !== spec.key)
+    .map((c) => (keep.includes(c) ? `${c} = COALESCE(VALUES(${c}), ${c})` : `${c} = VALUES(${c})`)).join(", ");
   await conn.query(`INSERT INTO ${spec.table} (${cols.join(", ")}) VALUES ? ON DUPLICATE KEY UPDATE ${updates}`, [rows]);
 }
 
@@ -245,14 +252,15 @@ async function saveProfile(conn, userId, p) {
 
   await conn.query(
     `REPLACE INTO profiles
-       (user_id, avatar_type, avatar_id, program, semester, target_attendance, appearance, time_format, onboarded)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, avatar_type, avatar_id, program, semester, class_name, target_attendance, appearance, time_format, onboarded)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
       avatarType,
       avatarType ? str(avatar.id, 40) : null,
       str(p.program, 120),
       str(p.semester, 20),
+      str(p.className, 40),
       Math.min(100, int(p.targetAttendance) || 75),
       p.appearance === "dark" ? "dark" : "light",
       ["12h", "24h"].includes(p.timeFormat) ? p.timeFormat : "auto",
@@ -322,7 +330,7 @@ export function changesFromCollections(data) {
 export async function loadCollections(conn, userId) {
   const q = async (sql) => (await conn.query(sql, [userId]))[0];
 
-  const [user] = await q("SELECT username, first_name, last_name, email FROM users WHERE id = ?");
+  const [user] = await q("SELECT username, first_name, last_name, email, roll_no FROM users WHERE id = ?");
   const [p] = await q("SELECT * FROM profiles WHERE user_id = ?");
   const [m] = await q("SELECT * FROM user_meta WHERE user_id = ?");
 
@@ -334,6 +342,9 @@ export async function loadCollections(conn, userId) {
     avatar: p && p.avatar_type ? { type: p.avatar_type, id: p.avatar_id } : null,
     program: p ? p.program : "",
     semester: p ? p.semester : "",
+    className: (p && p.class_name) || "",
+    /* Read-only: set by signing in with the roll number (server/rollAuth.js). */
+    rollNo: user.roll_no || "",
     targetAttendance: p ? p.target_attendance : 75,
     appearance: p ? p.appearance : "light",
     timeFormat: (p && p.time_format) || "auto",
@@ -375,6 +386,7 @@ export async function loadCollections(conn, userId) {
 
   const attendance = (await ordered("attendance")).map((a) => ({
     id: a.id, subjectId: a.subject_id, total: a.total, attended: a.attended, dl: a.dl, ml: a.ml,
+    ...(a.synced_at ? { syncedAt: fromDateTime(a.synced_at) } : {}),
   }));
 
   const cgpa = {

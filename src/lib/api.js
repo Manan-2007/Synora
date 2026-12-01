@@ -95,6 +95,21 @@ export const api = {
   pushSubscribe: (subscription, tz, token) => request("POST", "/push/subscribe", { subscription, tz }, token),
   pushUnsubscribe: (endpoint, token) => request("POST", "/push/unsubscribe", { endpoint }, token),
   pushTest: (token) => request("POST", "/push/test", {}, token),
+  /* Signing in with a college roll number (server/rollAuth.js). The Chalkpad
+     password goes to the server only for Chalkpad to check; `key` is the
+     usual derived key, which is what Synora keeps (as a hash). */
+  rollBegin: (rollNo, password, key) => request("POST", "/auth/roll", { rollNo, password, key }),
+  rollOtp: (ticket, otp) => request("POST", "/auth/roll/otp", { ticket, otp }),
+  rollCreate: (ticket) => request("POST", "/auth/roll/create", { ticket }),
+  /* College portal link (server/portal.js). The password is sent once, to sign in. */
+  portalStatus: (token) => request("GET", "/portal", undefined, token),
+  portalConnect: (rollNo, password, key, token) => request("POST", "/portal/connect", { rollNo, password, key }, token),
+  portalOtp: (otp, token) => request("POST", "/portal/otp", { otp }, token),
+  portalMap: (map, token) => request("POST", "/portal/map", { map }, token),
+  portalSync: (token) => request("POST", "/portal/sync", {}, token),
+  portalDisconnect: (token) => request("POST", "/portal/disconnect", {}, token),
+  portalRegister: (token) => request("GET", "/portal/register", undefined, token),
+  portalGrades: (token) => request("GET", "/portal/grades", undefined, token),
 
   /* Last-chance save while the page is closing: keepalive lets the request
      finish after the tab is gone. */

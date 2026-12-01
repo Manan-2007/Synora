@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { useModal, useModalClose } from "../components/modal/ModalProvider.jsx";
 import { toast } from "../lib/toast.js";
@@ -12,6 +12,9 @@ import { GRADES, GRADE_LADDER, FAIL_LADDER, GRADE_MAX, gradePoint, isFailGrade }
 import { uid, clamp } from "../lib/util.js";
 import { subjectVar } from "../lib/colors.js";
 import EmptyArt from "../components/EmptyArt.jsx";
+import ChalkpadCgpa from "../components/ChalkpadCgpa.jsx";
+import { portalState, subscribePortal, loadPortal } from "../lib/portal.js";
+import { api } from "../lib/api.js";
 
 /* =========================================================
    CGPA — give each subject a grade; Synora works out
@@ -390,7 +393,26 @@ function SemesterHistory() {
   );
 }
 
+/* Linked to Chalkpad: the official results and a what-if (components/
+   ChalkpadCgpa.jsx). Otherwise the hand-kept grades below. */
 export default function Cgpa() {
+  const portal = useSyncExternalStore(subscribePortal, portalState);
+  useEffect(() => { loadPortal(); }, []);
+  if (portal.link && portal.link.state !== "pending") {
+    return (
+      <>
+        <div className="page__header">
+          <p className="page__subtitle">Your official results from Chalkpad, and what this semester's grades could do to your CGPA.</p>
+        </div>
+        <ChalkpadCgpa />
+      </>
+    );
+  }
+  if (!portal.loaded && api.token()) return null;   // a moment, rather than flash the other page
+  return <ManualCgpa />;
+}
+
+function ManualCgpa() {
   useStore();
   const subjects = store.subjects.all();
   const data = store.get("cgpa");

@@ -10,6 +10,10 @@
      GET  /api/health   is the API up and the database reachable?
      POST /api/signup   create an account          → { token }
      POST /api/login    check a password key       → { token, user, data }
+     POST /api/auth/roll         sign in with a college roll number + Chalkpad password (server/rollAuth.js)
+                                 { rollNo, password, key } → { token, user, data } or { otp, ticket, hint }
+     POST /api/auth/roll/otp     { ticket, otp } → { token, user, data } or { verified, ticket, student }
+     POST /api/auth/roll/create  { ticket } → a new account for that roll number → { token, user, data }
      POST /api/logout   end this browser's session
      GET  /api/data     every collection for the signed-in user
      POST /api/contact  store a message from the landing page's contact form
@@ -21,12 +25,21 @@
      POST   /api/files?owner=task:<id>&name=…&type=…   attach a file (raw bytes) → { id, name, mime, size }
      GET    /api/files/<id>                             the file's bytes
      DELETE /api/files/<id>                             remove it
-     POST   /api/timetable/scan?type=…&subjects=…       read a timetable photo / PDF → { classes: [...] }
+     POST   /api/timetable/scan?type=…&subjects=…&class=…   read a timetable photo / PDF → { classes: [...] }
      GET  /api/push/key            the VAPID public key (503 until push is set up)
      POST /api/push/subscribe      { subscription, tz } — this browser wants pushes
      POST /api/push/unsubscribe    { endpoint }
      POST /api/push/test           send a test push to this account's devices
-     GET  /api/push/tick           the scheduler's call (Authorization: Bearer CRON_SECRET)
+     GET  /api/push/tick           the scheduler's call (Authorization: Bearer CRON_SECRET);
+                                   also syncs college-portal attendance that is due
+     GET  /api/portal              the college-portal link's state (server/portal.js)
+     POST /api/portal/connect      { rollNo, password } → { otp: true, hint } (or linked)
+     POST /api/portal/otp          { otp } → { linked, needsMap, subjects, suggestions }
+     POST /api/portal/map          { map: { code: subjectId | "new" | "skip" } }
+     POST /api/portal/sync         read the portal now → { ok, changes, days, … } or { error }
+     GET  /api/portal/register     every class this semester, for the calendar
+     GET  /api/portal/grades       the grade card, for the CGPA import
+     POST /api/portal/disconnect   forget the link
 
    Signed-in requests send "Authorization: Bearer <token>".
 
@@ -46,6 +59,8 @@ import { ensureSchema } from "./migrate.js";
 import { pushReady, subscribe, unsubscribe, sendToUser, tick } from "./push.js";
 import { scanProvider, readTimetable } from "./scan.js";
 import { COLLECTIONS, applyChanges, changesFromCollections, loadCollections } from "./collections.js";
+import * as portal from "./portal.js";
+import * as roll from "./rollAuth.js";
 
 const app = express();
 app.use(express.json({ limit: "2mb" }));
@@ -148,6 +163,10 @@ function signupErrors(b) {
 
 app.post("/api/signup", rateLimit, handle(async (req, res) => {
   const b = req.body || {};
+  /* Accounts are made by signing in with a roll number (POST /api/auth/roll).
+     A username account is only ever the shared demo one, re-created here if
+     the database lost it. */
+  if (!isDemo(b.username)) return res.status(403).json({ error: "roll-number-only" });
   const errors = signupErrors(b);
   if (Object.keys(errors).length) return res.status(400).json({ error: "invalid", fields: errors });
 
@@ -190,8 +209,15 @@ app.post("/api/login", rateLimit, handle(async (req, res) => {
     await pool.query("UPDATE users SET password_hash = ? WHERE id = ?", [await bcrypt.hash(key, 10), user.id]);
   }
 
-  const token = await startSession(user.id);
-  const data = await loadCollections(pool, user.id);
+  await signedIn(res, user.id);
+}));
+
+/* The reply to every successful sign-in: a new session, who it is, and
+   their whole workspace. */
+async function signedIn(res, userId, extra = {}) {
+  const token = await startSession(userId);
+  const [[user]] = await pool.query("SELECT username, first_name, last_name, email, roll_no FROM users WHERE id = ?", [userId]);
+  const data = await loadCollections(pool, userId);
   res.json({
     token,
     user: {
@@ -199,10 +225,44 @@ app.post("/api/login", rateLimit, handle(async (req, res) => {
       firstName: user.first_name,
       lastName: user.last_name,
       email: user.email,
+      rollNo: user.roll_no || "",
     },
     data,
+    ...extra,
   });
-}));
+}
+
+/* ---- Signing in with a college roll number (server/rollAuth.js) ---- */
+
+const ROLL_ERRORS = {
+  invalid: 400, "wrong-credentials": 422, "password-expired": 422, "wrong-otp": 422, "wrong-account": 422,
+  "otp-expired": 410, "ticket-expired": 410, "roll-taken": 409, "already-linked": 409,
+  "too-many-tries": 429, "not-set-up": 503, "portal-down": 502, unexpected: 502,
+};
+const rollRoute = (fn) => handle(async (req, res) => {
+  try {
+    const r = await fn(req.body || {});
+    if (r && r.userId) {
+      const { userId, ...extra } = r;
+      return signedIn(res, userId, extra);
+    }
+    res.json(r);
+  } catch (err) {
+    if (err instanceof portal.PortalError) {
+      return res.status(ROLL_ERRORS[err.code] || 502).json({ error: err.code });
+    }
+    throw err;
+  }
+});
+
+/* Only the password steps count towards the per-address limit: a whole
+   class on the college Wi-Fi shares one address. The OTP step is limited
+   per ticket (5 tries), and an account can only be made with a ticket
+   Chalkpad has verified, so the site-wide sign-up cap doesn't apply. */
+app.post("/api/auth/roll", rateLimit, rollRoute((b) => roll.begin(b.rollNo, b.password, b.key)));
+app.post("/api/auth/roll/otp", rollRoute((b) => roll.otp(b.ticket, b.otp)));
+app.post("/api/auth/roll/create", rollRoute((b) => roll.create(b.ticket)));
+
 
 /* The landing page's "Get in Touch" form. Stored for reading in MySQL
    Workbench (contact_messages); nothing is emailed. */
@@ -418,9 +478,10 @@ const SCAN_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satu
 const SCAN_TYPES = /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/;
 const scans = new Map();
 
-const SCAN_PROMPT = (subjects) => `This is a student's weekly class timetable (a photo, screenshot or PDF).
+const SCAN_PROMPT = (subjects, className) => `This is a student's weekly class timetable (a photo, screenshot or PDF).
 List every class in it.
-
+${className ? `The student is in class ${JSON.stringify(className)}. If the picture holds several classes' timetables, read ONLY that class's; if it isn't there, read none and say so in "note".
+` : ""}
 Rules:
 - One entry per class. If the same subject runs across consecutive periods (a lab, a double lecture), make ONE entry from the first start to the last end.
 - Skip breaks, lunch, free periods and blank cells.
@@ -461,9 +522,10 @@ app.post("/api/timetable/scan", requireAuth, express.raw({ type: () => true, lim
   scans.set(req.userId, { day, count: count + 1 });
 
   const subjects = String(req.query.subjects || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+  const className = String(req.query.class || "").replace(/[^\w &.+-]/g, "").trim().slice(0, 40);
   let answer;
   try {
-    answer = await readTimetable(mime, req.body, SCAN_PROMPT(subjects));
+    answer = await readTimetable(mime, req.body, SCAN_PROMPT(subjects, className));
   } catch (err) {
     console.error("Scan failed:", err.name, err.message);
     return res.status(502).json({ error: "scan-failed", reason: err.reason || "failed" });
@@ -506,7 +568,60 @@ app.get("/api/push/tick", handle(async (req, res) => {
   const given = Buffer.from(String(req.get("authorization") || ""));
   const want = Buffer.from("Bearer " + secret);
   if (!secret || given.length !== want.length || !crypto.timingSafeEqual(given, want)) return res.status(401).json({ error: "unauthorised" });
-  res.json(await tick());
+  /* Reminders and the portal sync run side by side: one failing doesn't stop the other. */
+  const [reminders, portalSync] = await Promise.allSettled([tick(), portal.portalTick()]);
+  const value = (r) => (r.status === "fulfilled" ? r.value : { failed: String(r.reason && r.reason.message || r.reason) });
+  res.json({ ...value(reminders), portal: value(portalSync) });
+}));
+
+/* ---- College portal (server/portal.js, server/chalkpad.js) ----
+   The password goes to the portal once and is never stored. Errors the
+   student can act on come back as { error: <code> }. */
+const PORTAL_ERRORS = {
+  /* 422, never 401: a 401 from this API means "signed out of Synora". */
+  invalid: 400, "wrong-credentials": 422, "password-expired": 422, "wrong-otp": 422, "otp-expired": 410,
+  "not-linked": 409, expired: 409, "roll-taken": 409, "portal-down": 502, unexpected: 502,
+};
+const portalRoute = (fn) => handle(async (req, res) => {
+  if (isDemo(req.username)) return res.status(403).json({ error: "demo-read-only" });
+  if (!portal.portalReady()) return res.status(503).json({ error: "portal-not-set-up" });
+  try {
+    res.json(await fn(req));
+  } catch (err) {
+    if (err instanceof portal.PortalError) {
+      return res.status(PORTAL_ERRORS[err.code] || 502).json({ error: err.code, message: err.code === "unexpected" ? err.message : undefined });
+    }
+    throw err;
+  }
+});
+
+app.get("/api/portal", requireAuth, handle(async (req, res) => {
+  res.json(await portal.status(req.userId));
+}));
+app.post("/api/portal/connect", requireAuth, rateLimit, portalRoute(async (req) => {
+  const b = req.body || {};
+  /* With the key the browser derives from the portal password, the roll
+     number also becomes a way to sign in to this account. */
+  const keyHash = /^[0-9a-f]{64}$/.test(b.key || "") ? await bcrypt.hash(b.key, 10) : null;
+  return portal.connect(req.userId, b.rollNo, b.password, keyHash);
+}));
+app.post("/api/portal/otp", requireAuth, rateLimit, portalRoute((req) => portal.verify(req.userId, (req.body || {}).otp)));
+app.post("/api/portal/map", requireAuth, portalRoute((req) => portal.saveMap(req.userId, (req.body || {}).map)));
+
+/* A manual "Sync now", at most once a minute per account. */
+const manualSyncs = new Map();
+app.post("/api/portal/sync", requireAuth, portalRoute(async (req) => {
+  const last = manualSyncs.get(req.userId) || 0;
+  if (Date.now() - last < 60000) return { error: "too-soon" };
+  manualSyncs.set(req.userId, Date.now());
+  if (manualSyncs.size > 10000) manualSyncs.clear();
+  return portal.syncUser(req.userId);
+}));
+app.get("/api/portal/register", requireAuth, portalRoute((req) => portal.register(req.userId)));
+app.get("/api/portal/grades", requireAuth, portalRoute((req) => portal.grades(req.userId)));
+app.post("/api/portal/disconnect", requireAuth, handle(async (req, res) => {
+  await portal.disconnect(req.userId);
+  res.status(204).end();
 }));
 
 /* Four parameters, even though the last is unused: that is how Express

@@ -86,10 +86,10 @@ const WHY = [
     text: "No clutter, no noise, no badges begging for attention — just what you need, when you need it.",
     icon: <><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></> },
   { title: "Private by default",
-    text: "Your workspace belongs to your account alone. No ads, no tracking, and your password is only ever stored as a secure hash.",
+    text: "Your workspace belongs to your account alone. No ads, no tracking, and your Chalkpad password is never stored: only a secure hash of it.",
     icon: <><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></> },
   { title: "Free, with no catch",
-    text: "No paid tier, no ads, and no trial that quietly turns into a subscription. Signing up costs you a username.",
+    text: "No paid tier, no ads, and no trial that quietly turns into a subscription. No sign-up either: your Chalkpad login is enough.",
     icon: <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" /> },
 ];
 
@@ -97,9 +97,11 @@ const FAQ = [
   { q: "Is Synora free?",
     a: "Yes — completely. There's no paid tier, no trial period, and nothing locked behind an upgrade." },
   { q: "Do I need an account?",
-    a: "Yes. Synora is built around your account — it's what keeps your tasks, notes and grades separate from everyone else's, and it's how the app knows what to load when you come back. Creating one takes your name, a username, an email and a password: no phone number, no verification step." },
+    a: "No separate one: you sign in with your Chalkpad roll number and password. The first time, Chalkpad emails a code to your college address to confirm it's you, and your workspace is made from it, with your name, course, subjects and attendance already in." },
+  { q: "What happens to my Chalkpad password?",
+    a: "Synora sends it to Chalkpad, over an encrypted connection, only to check it, the same way the Chalkpad app does. It is never stored or logged. Synora keeps only a secure hash (to let you sign in again without a new code) and the session Chalkpad hands back, encrypted, to read your attendance and grade card every couple of hours. Disconnect in Settings and that session is deleted." },
   { q: "Where is my data stored?",
-    a: "In Synora's database, linked to your account — so signing in on another browser or device brings your whole workspace with you. A copy is also kept in your browser so every page opens instantly. Passwords are stored only as a secure hash, never as plain text." },
+    a: "In Synora's database, linked to your account — so signing in on another browser or device brings your whole workspace with you. A copy is also kept in your browser so every page opens instantly. Passwords are stored only as a secure hash, never as plain text. Synora isn't made or run by the college: it reads Chalkpad the way its own app does." },
   { q: "Does it work on mobile?",
     a: "Yes. Synora is built for phones too, and you can add it to your home screen so it opens like an app, full screen and even offline. Sign in on your phone with the same account and your workspace is already there." },
 ];
@@ -140,12 +142,12 @@ export default function Landing() {
                 single, quiet workspace — so you spend less time organizing and more time doing.
               </p>
               <div className="hero-actions">
-                <Link className="btn btn--primary btn--lg" to="/signup">Create your account</Link>
+                <Link className="btn btn--primary btn--lg" to="/login">Sign in with your roll number</Link>
                 <a className="btn btn--ghost btn--lg" href="#features">See features</a>
               </div>
               <p className="hero-micro">
                 <span><CheckMark size={15} />Free to use</span>
-                <span><CheckMark size={15} />Sign up in under a minute</span>
+                <span><CheckMark size={15} />No sign-up: your Chalkpad login</span>
                 <span><CheckMark size={15} />Installs on your phone</span>
               </p>
             </div>
@@ -357,10 +359,9 @@ export default function Landing() {
           <div className="container">
             <div className="cta">
               <h2 id="cta-title">Start with a clear week.</h2>
-              <p>Make your account, add what's on your plate, and let the rest of the noise wait.</p>
+              <p>Sign in with your Chalkpad roll number: your subjects and attendance come with you, and the rest of the noise can wait.</p>
               <div className="cta-actions">
-                <Link className="btn btn--onDark btn--lg" to="/signup">Create your account</Link>
-                <Link className="btn btn--outline-light btn--lg" to="/login">I already have one</Link>
+                <Link className="btn btn--onDark btn--lg" to="/login">Sign in with Chalkpad</Link>
               </div>
               <p className="cta-micro">Free · A username and password is all it takes</p>
             </div>

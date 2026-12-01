@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import Icon from "../components/Icon.jsx";
 import ProgressRing from "../components/ProgressRing.jsx";
@@ -6,7 +6,10 @@ import { useModal, useModalClose } from "../components/modal/ModalProvider.jsx";
 import useStore from "../hooks/useStore.js";
 import { store } from "../lib/storage.js";
 import { derive, refresh } from "../lib/engine.js";
-import { analyse, attendanceTarget, countsFor, setCounts, stepCount } from "../lib/attendance.js";
+import { analyse, attendanceTarget, countsFor, isSynced, setCounts, stepCount } from "../lib/attendance.js";
+import { portalState, subscribePortal, loadPortal, syncPortalNow, ago } from "../lib/portal.js";
+import { toastSyncResult } from "../components/PortalCard.jsx";
+import AttendanceCalendar from "../components/AttendanceCalendar.jsx";
 import { clamp } from "../lib/util.js";
 import { toast } from "../lib/toast.js";
 import { subjectVar } from "../lib/colors.js";
@@ -26,6 +29,9 @@ import EmptyArt from "../components/EmptyArt.jsx";
 function EditSubjectForm({ subject }) {
   const close = useModalClose();
   const row = countsFor(subject.id);
+  /* Counts from the college portal can't be corrected here: the next sync
+     would put the portal's numbers back. */
+  const synced = isSynced(subject.id);
   const [values, setValues] = useState({
     name: subject.name,
     total: String(row.total),
@@ -55,6 +61,13 @@ function EditSubjectForm({ subject }) {
     const clash = store.subjects.all().some((other) =>
       other.id !== subject.id && other.name.toLowerCase() === name.toLowerCase());
     if (clash) return fail("name", "You already have a subject with that name.");
+    if (synced) {
+      if (isNaN(credits) || credits < 0) return fail("credits", "Enter the subject's credit value.");
+      store.subjects.save({ id: subject.id, name, credits, trackAttendance: values.track });
+      close();
+      toast.success("Subject updated", name);
+      return;
+    }
     if (isNaN(total) || total < 0) return fail("total", "Enter how many classes have been held.");
     if (isNaN(attended) || attended < 0) return fail("attended", "Enter how many you attended.");
     if (attended > total) return fail("attended", "You can't attend more classes than were held.");
@@ -83,7 +96,7 @@ function EditSubjectForm({ subject }) {
             <p className="field__hint">Renaming updates this subject everywhere — attendance, CGPA and your timetable.</p>
             <p className="field__error">{errors.name || ""}</p>
           </div>
-          <div className="form-grid">
+          <fieldset className="form-grid" disabled={synced} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className={fieldClass("total")} style={{ margin: 0 }}>
               <label className="field__label" htmlFor="ae-total">Classes held</label>
               <input className="input" type="number" min="0" id="ae-total" {...bind("total")} />
@@ -104,9 +117,10 @@ function EditSubjectForm({ subject }) {
               <input className="input" type="number" min="0" id="ae-ml" {...bind("ml")} />
               <p className="field__error">{errors.ml || ""}</p>
             </div>
-          </div>
+          </fieldset>
           <p className="field__hint" style={{ margin: 0 }}>
-            Classes you missed that the college counts as present. Attended stays what you sat in.
+            {synced ? "These counts come from Chalkpad and update by themselves. Disconnect it in Settings to keep them by hand."
+              : "Classes you missed that the college counts as present. Attended stays what you sat in."}
           </p>
           <div className={fieldClass("credits")} style={{ margin: 0 }}>
             <label className="field__label" htmlFor="ae-credits">Credits</label>
@@ -161,6 +175,16 @@ function Stepper({ subjectId, which, label, title, value, subjectName }) {
   );
 }
 
+/* A count the portal fills in: the same row, without the buttons. */
+function Count({ label, title, value }) {
+  return (
+    <div className="att-step att-step--fixed">
+      <span className="att-step__label" title={title}>{label}</span>
+      <span className="att-step__value">{value}</span>
+    </div>
+  );
+}
+
 /* The y axis is fixed at 0–100%, never scaled to the data — a chart that
    stretched to its tallest bar would make 83% look like a full house. The
    dashed line is the target, read from the profile. */
@@ -207,6 +231,28 @@ function AttendanceChart({ subjects, goal }) {
 export default function Attendance() {
   useStore();
   const modal = useModal();
+  const portal = useSyncExternalStore(subscribePortal, portalState);
+  const [syncing, setSyncing] = useState(false);
+  useEffect(() => { loadPortal(); }, []);
+  const link = portal.link;
+  const linked = !!(link && link.state === "active" && link.mapped);
+
+  /* Portal course code of a subject (the subject map runs code → subject). */
+  const codeOf = (subjectId) => {
+    const map = (link && link.map) || {};
+    return Object.keys(map).find((c) => map[c] === subjectId) || null;
+  };
+  function openCalendar(subjectId) {
+    const subject = store.subjects.byId(subjectId);
+    if (!subject) return;
+    modal.open({ title: subject.name, size: "lg", content: <AttendanceCalendar subjectId={subjectId} code={codeOf(subjectId)} /> });
+  }
+
+  async function syncNow() {
+    setSyncing(true);
+    toastSyncResult(await syncPortalNow());
+    setSyncing(false);
+  }
   const data = derive.attendance();
   const rows = data.subjects;
   const untracked = store.subjects.all().length - rows.length;
@@ -262,13 +308,41 @@ export default function Attendance() {
                 {val === null ? "No classes recorded yet" : below ? "Below your " + data.target + "% target" : "On track"}
               </p>
               <p className="muted text-small" style={{ marginTop: 4 }}>
-                {val === null ? "Use the + buttons below as classes happen."
+                {linked && val === null ? "Chalkpad hasn't recorded any classes yet."
+                  : val === null ? "Use the + buttons below as classes happen."
                   : below ? "Attend upcoming classes to pull your average back up."
                   : "Nice — you're keeping above target across your subjects."}
               </p>
               <p className="text-small muted" style={{ marginTop: 12 }}>
                 Target: <strong>{data.target + "%"}</strong> · <Link className="card__link" to="/settings">Change</Link>
               </p>
+              {linked ? (
+                <div className="att-card__source">
+                  <Icon name="cloudCheck" size={15} />
+                  <span>{"From Chalkpad" + (link.sessionName ? " (" + link.sessionName + ")" : "") + " · updated " + (link.lastOkAt ? ago(link.lastOkAt) : "—")}</span>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={syncNow} disabled={syncing}>
+                    {syncing ? "Syncing…" : "Sync now"}
+                  </button>
+                </div>
+              ) : link && link.state === "active" && !link.mapped ? (
+                <p className="att-card__source">
+                  <Icon name="info" size={15} />
+                  <span>{link.subjects && link.subjects.length ? "Chalkpad has new subjects to match." : "Waiting for the college to upload this semester's attendance."}</span>
+                  <Link className="card__link" to="/settings#portal">Open</Link>
+                </p>
+              ) : link && link.state === "expired" ? (
+                <p className="att-card__source">
+                  <Icon name="alert" size={15} />
+                  <span>Chalkpad signed Synora out, so these stopped updating.</span>
+                  <Link className="card__link" to="/settings#portal">Reconnect</Link>
+                </p>
+              ) : portal.online && portal.ready && !link ? (
+                <p className="att-card__source">
+                  <Icon name="sparkle" size={15} />
+                  <span>Tired of + and −? Synora can read these from Chalkpad.</span>
+                  <Link className="card__link" to="/settings#portal">Connect</Link>
+                </p>
+              ) : null}
             </div>
           </div>
         </div>
@@ -289,10 +363,14 @@ export default function Attendance() {
               <div className="att-grid">
                 {rows.map((r) => {
                   const a = analyse(r);
+                  const fromPortal = isSynced(r.subjectId);
                   return (
                     <article key={r.subjectId} className={"att-card" + (a.status === "danger" ? " att-card--danger" : "")}>
                       <header className="att-card__head">
-                        <h2 className="att-card__name">{r.subject}</h2>
+                        <div className="att-card__title">
+                          <h2 className="att-card__name">{r.subject}</h2>
+                          {fromPortal && <span className="att-card__tag" title="Filled in from Chalkpad"><Icon name="cloudCheck" size={12} />Chalkpad</span>}
+                        </div>
                         <div className="att-card__actions">
                           <button type="button" className="icon-btn" aria-label={"Edit " + r.subject}
                             onClick={() => openEdit(r.subjectId)}>
@@ -305,6 +383,16 @@ export default function Attendance() {
                         </div>
                       </header>
 
+                      {fromPortal ? (
+                        <div className="att-card__counts">
+                          <Count label="Held" value={a.total} />
+                          <Count label="Attended" value={a.attended} />
+                          <div className="att-card__leave">
+                            <Count label="DL" title="Duty leave" value={a.dl} />
+                            <Count label="ML" title="Medical leave" value={a.ml} />
+                          </div>
+                        </div>
+                      ) : (
                       <div className="att-card__counts">
                         <Stepper subjectId={r.subjectId} which="held" label="Held" value={a.total} subjectName={r.subject} />
                         <Stepper subjectId={r.subjectId} which="attended" label="Attended" value={a.attended} subjectName={r.subject} />
@@ -313,6 +401,7 @@ export default function Attendance() {
                           <Stepper subjectId={r.subjectId} which="ml" label="ML" title="Medical leave" value={a.ml} subjectName={r.subject} />
                         </div>
                       </div>
+                      )}
 
                       <div className="att-card__pct">
                         <span className="att-card__pct-label">Attendance</span>
@@ -320,6 +409,13 @@ export default function Attendance() {
                           {a.recorded ? a.pct.toFixed(2) + "%" : "—"}
                         </span>
                       </div>
+                      {a.recorded && (
+                        /* The percentage as a bar, with the target marked on it. */
+                        <div className={"att-card__bar" + (a.status === "danger" ? " is-danger" : "")} aria-hidden="true">
+                          <span style={{ width: Math.min(100, a.pct) + "%" }} />
+                          <i style={{ left: attendanceTarget() + "%" }} />
+                        </div>
+                      )}
 
                       {a.dl + a.ml > 0 && (
                         <p className="att-card__leave-note">
@@ -329,6 +425,12 @@ export default function Attendance() {
                       )}
 
                       <p className="att-card__msg">{a.message}</p>
+
+                      {fromPortal && (
+                        <button type="button" className="btn btn--ghost btn--sm btn--block att-card__plan" onClick={() => openCalendar(r.subjectId)}>
+                          <Icon name="calendar" size={15} />Plan ahead · day by day
+                        </button>
+                      )}
                     </article>
                   );
                 })}

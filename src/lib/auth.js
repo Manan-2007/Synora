@@ -80,28 +80,6 @@ export function passwordProblem(password) {
   return "";
 }
 
-/* Returns { field: message } for everything wrong — empty when valid. */
-export function validateSignup(v) {
-  const errors = {};
-
-  if (!v.firstName) errors.firstName = "Please enter your first name.";
-  if (!v.lastName) errors.lastName = "Please enter your last name.";
-
-  if (!v.email) errors.email = "Please enter your email.";
-  else if (!EMAIL_RE.test(v.email)) errors.email = "That doesn't look like an email address.";
-
-  if (!v.username) errors.username = "Choose a username.";
-  else if (!/^[a-zA-Z0-9_]{3,20}$/.test(v.username)) errors.username = "3–20 characters: letters, numbers and underscores only.";
-  else if (findUser(v.username)) errors.username = "That username is already taken.";
-
-  const pw = passwordProblem(v.password);
-  if (pw) errors.password = pw;
-
-  if (v.confirm !== v.password) errors.confirm = "Passwords don't match.";
-
-  return errors;
-}
-
 /* Any API session belongs to whoever signed in last; drop it before a
    different account takes over, so nothing syncs into the wrong account. */
 function forgetApiSession() {
@@ -109,65 +87,6 @@ function forgetApiSession() {
   if (!owner) return;
   api.clearToken();
   api.logout(owner.token).catch(() => {});
-}
-
-/* A new account starts EMPTY: only the profile is written — no tasks,
-   notes, subjects or attendance. Onboarding fills in the rest.
-   Returns { field: message } when the database refuses the account
-   (the username is taken there), otherwise {}. */
-export async function createAccount(v) {
-  switching += 1;
-  let refusedFields;
-  try {
-    refusedFields = await createAccountAs(v);
-  } finally {
-    switching -= 1;
-  }
-  connect();
-  return refusedFields;
-}
-
-async function createAccountAs(v) {
-  forgetApiSession();
-
-  const key = await deriveKey(v.username, v.password);
-  if (await api.available()) {
-    try {
-      const res = await api.signup({
-        firstName: v.firstName, lastName: v.lastName, username: v.username, email: v.email, key,
-      });
-      if (res.status === 409) return { username: "That username is already taken." };
-      if (res.ok) api.setToken(res.body.token, v.username);
-    } catch {
-      // The API went away mid-way: connect() links the account later.
-    }
-  }
-
-  const users = getUsers();
-  users.push({
-    firstName: v.firstName,
-    lastName: v.lastName,
-    fullName: fullName(v.firstName, v.lastName),
-    username: v.username,
-    email: v.email,
-    passHash: key,
-    createdAt: new Date().toISOString(),
-  });
-  writeJSON(KEYS.users, users);
-
-  session.start(v.username);
-
-  profile.save({
-    firstName: v.firstName,
-    lastName: v.lastName,
-    username: v.username,
-    email: v.email,
-    onboarded: false,
-  });
-  /* A brand-new database account: its first save is the whole workspace,
-     which also links it, so later saves are by change. */
-  if (api.token()) await uploadAll();
-  return {};
 }
 
 /* The browser-only check: compare against synora-users. An account
@@ -205,8 +124,10 @@ function rememberAccount(user, key) {
     fullName: fullName(user.firstName, user.lastName),
     username: user.username,
     email: user.email,
-    passHash: key,
+    rollNo: user.rollNo || "",
   };
+  /* No key: keep whatever this browser already holds for the account. */
+  if (key !== undefined) record.passHash = key;
   const existing = users.find((u) => u.username.toLowerCase() === user.username.toLowerCase());
   if (existing) Object.assign(existing, record);
   else users.push({ ...record, createdAt: new Date().toISOString() });
@@ -256,6 +177,67 @@ async function signInAs(username, password) {
   }
 
   return localSignIn(username, password);
+}
+
+/* ---- Signing in with a college roll number (server/rollAuth.js) ----
+
+   A Chitkara student signs in with their Chalkpad roll number and
+   password: no Synora sign-up. Chalkpad checks the password the first
+   time (and emails an OTP); after that Synora knows the key and lets
+   them straight in. One sign-in also links attendance syncing.
+
+   Each step returns one of
+     { user, created, link }              signed in
+     { otp: true, ticket, hint }          Chalkpad emailed a code
+     { verified: true, ticket, student }  a roll number Synora hasn't
+                                          seen: rollCreate() makes its account
+     { error }                            a code (MESSAGES in portal.js) */
+
+export const looksLikeRoll = (s) => /^\d{6,15}$/.test(String(s || "").trim());
+
+/* The roll number and the key from its password, between the steps of
+   one sign-in (the key is what the browser keeps, as for any account). */
+let pendingRoll = null;
+
+export async function rollSignIn(rollNo, password) {
+  rollNo = String(rollNo).trim().toUpperCase();
+  if (!(await api.available())) return { error: "needs-internet" };
+  const key = await deriveKey(rollNo, password);
+  pendingRoll = { rollNo, key };
+  return rollStep(() => api.rollBegin(rollNo, password, key));
+}
+
+export const rollOtp = (ticket, otp) => rollStep(() => api.rollOtp(ticket, String(otp).trim()));
+export const rollCreate = (ticket) => rollStep(() => api.rollCreate(ticket));
+
+async function rollStep(call, accountKey) {
+  let res;
+  try { res = await call(); } catch { return { error: "network" }; }
+  if (!res.ok) return { error: (res.body && res.body.error) || (res.status === 429 ? "too-many-attempts" : "unexpected") };
+  const b = res.body || {};
+  if (!b.token) return b;
+  const user = await adoptRollSession(b, accountKey);
+  return { user, created: !!b.created, link: b.link || null };
+}
+
+async function adoptRollSession({ token, user, data }, accountKey) {
+  switching += 1;
+  try {
+    forgetApiSession();
+    /* An account named after the roll number has the Chalkpad password as
+       its password, so its key is the one derived above. An older account
+       that took the roll number keeps its own (known only if its password
+       was just typed). */
+    const own = pendingRoll && user.username.toLowerCase() === pendingRoll.rollNo.toLowerCase();
+    rememberAccount(user, own ? pendingRoll.key : accountKey);
+    withoutSync(() => session.start(user.username));
+    await adoptSession(user.username, token, data);
+  } finally {
+    switching -= 1;
+    pendingRoll = null;
+  }
+  connect();
+  return findUser(user.username);
 }
 
 /* ---- Linking the signed-in account to the database ----
@@ -402,19 +384,6 @@ export async function deleteAccount(password) {
   forgetLocally(username);
   session.signOut();
   return {};
-}
-
-/* "Forgot password?": "sent" (always, whether or not an account matched),
-   "not-set-up" (no email service configured) or "error". */
-export async function requestReset(who) {
-  if (!(await api.available())) return "error";
-  try {
-    const res = await api.forgotPassword(who);
-    if (res.status === 503) return "not-set-up";
-    return res.ok ? "sent" : "error";
-  } catch {
-    return "error";
-  }
 }
 
 export async function resetPassword(username, token, password) {

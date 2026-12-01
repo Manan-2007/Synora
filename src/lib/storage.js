@@ -369,6 +369,8 @@ export const profile = {
       avatar: normaliseAvatar(p.avatar),
       program: p.program || "",
       semester: p.semester || "",
+      className: p.className || "",          // e.g. "CSE-AIML 3G3" (lib/classes.js)
+      rollNo: p.rollNo || account.rollNo || "",   // set by signing in with a roll number
       targetAttendance: Number(p.targetAttendance) || 75,
       appearance: p.appearance || "light",
       timeFormat: ["12h", "24h"].includes(p.timeFormat) ? p.timeFormat : "auto",

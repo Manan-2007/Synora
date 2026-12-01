@@ -1,37 +1,60 @@
 import { useCallback, useRef, useState } from "react";
 import Icon from "../../components/Icon.jsx";
 import { useModal, useModalClose } from "../../components/modal/ModalProvider.jsx";
-import { store } from "../../lib/storage.js";
+import { store, profile } from "../../lib/storage.js";
 import { api } from "../../lib/api.js";
 import { refresh } from "../../lib/engine.js";
 import { toast } from "../../lib/toast.js";
 import { shrinkImage, FILE_MAX } from "../../lib/files.js";
 import { DAYS, allClasses } from "../../lib/timetable.js";
 import { uid } from "../../lib/util.js";
+import { session } from "../../lib/storage.js";
+import { weekFor, subjectBase } from "../../lib/ascTimetable.js";
+import { bestSubject, norm } from "../../lib/subjectMatch.js";
+import { portalState } from "../../lib/portal.js";
+import { learnClasses, sameClass } from "../../lib/classes.js";
 
 /* =========================================================
-   Timetable from a photo, screenshot or PDF.
+   This week's timetable, from the college PDF or a photo.
 
-   1. pick or take a picture
-   2. the API reads it (Gemini or Claude, server-side) and lists the classes
-   3. everything is shown for checking: untick, fix a time, pick the
-      right subject, then replace the timetable or add to it.
-   Subjects the timetable names but the account doesn't have yet are
-   created on save (3 credits, attendance on; editable in Settings).
+   The college's class-wise PDF (aSc Timetables, one page per
+   class) is read right here in the browser, exactly:
+     1. pick the PDF (on a phone: from Files, WhatsApp, Mail…)
+     2. it opens on your class's page (profile.className, asked at
+        setup); without one, pick it once and it's kept as your class
+     3. labs fold into their subject ("SDE Lab" is SDE: one
+        attendance for both), back-to-back slots join up
+   Anything else (a photo, a screenshot, another PDF) goes to the
+   API, which reads it with an AI model (Gemini or Claude).
+
+   Either way everything is shown for checking: untick, fix a
+   time, pick the right subject, then replace the timetable or add
+   to it. Subjects the timetable names but the account doesn't
+   have yet are created on save (3 credits, attendance on).
    ========================================================= */
 
 const NEW = "__new__";
 
-/* A scanned name → an existing subject id, when one clearly matches. */
+/* Remembered per account on this device: which subject each timetable
+   name turned out to be. (The class itself lives in the profile.) */
+const oldClassKey = () => "synora-tt-class:" + (session.username() || "");
+const aliasKey = () => "synora-tt-alias:" + (session.username() || "");
+const readStore = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const writeStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ } };
+
+/* A timetable name → an existing subject id, when one clearly matches:
+   what it was last time, else the subject's own name or, for a subject
+   Chalkpad fills in, the portal's full name ("FEE" ↔ "Front End
+   Engineering-II"). */
 function matchSubject(name, subjects) {
-  const n = name.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const exact = subjects.find((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, "") === n);
-  if (exact) return exact.id;
-  const loose = subjects.find((s) => {
-    const m = s.name.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return m.length >= 3 && n.length >= 3 && (m.includes(n) || n.includes(m));
-  });
-  return loose ? loose.id : NEW;
+  const known = readStore(aliasKey(), {})[norm(subjectBase(name))];
+  if (known && subjects.some((s) => s.id === known)) return known;
+  const link = portalState().link;
+  const portalNames = {};
+  if (link && link.map) {
+    for (const p of link.subjects || []) if (link.map[p.code] && link.map[p.code] !== "skip") portalNames[link.map[p.code]] = p.name;
+  }
+  return bestSubject(name, subjects.map((s) => ({ id: s.id, names: [s.name, portalNames[s.id]].filter(Boolean) }))) || NEW;
 }
 
 const ERRORS = {
@@ -56,7 +79,9 @@ const REASONS = {
 function ScanDialog() {
   const close = useModalClose();
   const input = useRef(null);
-  const [stage, setStage] = useState("pick");      // pick | reading | review
+  const [stage, setStage] = useState("pick");      // pick | reading | class | review
+  const [pages, setPages] = useState([]);          // the college PDF's classes
+  const [className, setClassName] = useState(() => profile.get().className || readStore(oldClassKey(), ""));
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
@@ -70,10 +95,61 @@ function ScanDialog() {
     e.target.value = "";
     if (!f) return;
     setError("");
-    const ready = f.type === "application/pdf" ? f : await shrinkImage(f, 2000, 0.85, true);
+    const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+    if (isPdf) {
+      /* The college's class-wise PDF? Then it is read here, no upload. */
+      setStage("reading");
+      try {
+        const { readAscPdf } = await import("../../lib/readPdf.js");
+        const found = await readAscPdf(f);
+        if (found.length) {
+          setPages(found);
+          setFile(f);
+          setPreview(null);
+          learnClasses(found.map((p) => p.name));
+          /* Your class is in it: straight to your week. */
+          const mine = found.find((p) => sameClass(p.name, className));
+          if (mine) { showWeek(mine); return; }
+          /* Not set yet (or not in this PDF): guess the class whose subjects
+             are most like yours (it narrows to your year and branch; you
+             pick the group once). */
+          const fit = (p) => new Set(weekFor(p).filter((c) => !c.skip && matchSubject(c.subject, subjects) !== NEW).map((c) => c.subject)).size;
+          setClassName(found.reduce((best, p) => (fit(p) > fit(best) ? p : best), found[0]).name);
+          setStage("class");
+          return;
+        }
+      } catch (err) {
+        console.warn("Synora: couldn't read the PDF here, the scanner will try", err);
+      }
+      setStage("pick");
+    }
+    const ready = isPdf ? f : await shrinkImage(f, 2000, 0.85, true);
     if (ready.size > FILE_MAX) { setError(ERRORS[413]); return; }
     setFile(ready);
     setPreview(ready.type.startsWith("image/") ? URL.createObjectURL(ready) : null);
+  }
+
+  /* The class picked on the "Your class" step becomes the profile's. */
+  function pickClass() {
+    const page = pages.find((p) => p.name === className);
+    if (!page) return;
+    if (!sameClass(profile.get().className, page.name)) {
+      profile.save({ className: page.name });
+      toast("Saved " + page.name + " as your class", "Next week's PDF opens on it straight away. Change it in Settings.");
+    }
+    showWeek(page);
+  }
+
+  /* One class's page → rows to check. */
+  function showWeek(page) {
+    setClassName(page.name);
+    setNote("");
+    setRows(weekFor(page).map((c) => ({
+      day: c.day, start: c.start, end: c.end, subject: c.subject, label: c.label, room: c.room, teacher: c.teacher,
+      key: uid("scan"), keep: !c.skip, subjectId: matchSubject(c.subject, subjects),
+    })));
+    setMode(allClasses().length ? "replace" : "add");
+    setStage("review");
   }
 
   async function read() {
@@ -82,7 +158,8 @@ function ScanDialog() {
     setStage("reading");
     setError("");
     try {
-      const q = new URLSearchParams({ type: file.type || "image/jpeg", subjects: subjects.map((s) => s.name).join("\n") });
+      const q = new URLSearchParams({ type: file.type || "image/jpeg", subjects: subjects.map((s) => s.name).join("\n"),
+        class: profile.get().className || "" });
       const res = await fetch("/api/timetable/scan?" + q, {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/octet-stream" },
@@ -117,11 +194,51 @@ function ScanDialog() {
       id: uid("cls"), subjectId: r.subjectId === NEW ? made[r.subject.trim().toLowerCase()] : r.subjectId,
       day: r.day, startTime: r.start, endTime: r.end || "", room: r.room || "", teacher: r.teacher || "",
     }));
+    /* Next week's PDF says "FEE" again: remember which subject that was. */
+    const alias = readStore(aliasKey(), {});
+    kept.forEach((r, i) => { alias[norm(subjectBase(r.subject))] = entries[i].subjectId; });
+    writeStore(aliasKey(), alias);
     store.set("timetable", mode === "replace" ? entries : [...allClasses(), ...entries]);
     refresh();
     close();
     const n = Object.keys(made).length;
     toast.success("Timetable saved", entries.length + " classes" + (n ? ", " + n + " new " + (n === 1 ? "subject" : "subjects") + " (check credits in Settings)" : "") + ".");
+  }
+
+  if (stage === "class") {
+    const page = pages.find((p) => p.name === className) || pages[0];
+    const week = weekFor(page);
+    const days = [...new Set(week.map((c) => c.day))];
+    return (
+      <>
+        <div className="modal__body scan stack" style={{ gap: 14 }}>
+          <p className="text-small" style={{ margin: 0 }}>
+            {"This is the college's timetable for " + pages.length + (pages.length === 1 ? " class" : " classes") + ". Which one is yours? Synora remembers it for next week."}
+          </p>
+          <label className="field" style={{ margin: 0 }}>
+            <span className="field__label">Your class</span>
+            <select className="select" value={page.name} onChange={(e) => setClassName(e.target.value)}>
+              {pages.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+            </select>
+          </label>
+          <div className="tt-pdf-week">
+            {days.map((d) => (
+              <div key={d} className="tt-pdf-week__day">
+                <strong>{d.slice(0, 3)}</strong>
+                <span>{week.filter((c) => c.day === d).map((c) => c.subject + (c.skip ? " (skipped)" : "")).join(" · ")}</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-small muted" style={{ margin: 0 }}>
+            Labs count as their subject (SDE Lab is SDE), as on Chalkpad. You can check every class next.
+          </p>
+        </div>
+        <div className="modal__footer">
+          <button type="button" className="btn btn--ghost" onClick={() => { setPages([]); setFile(null); setStage("pick"); }}>Back</button>
+          <button type="button" className="btn btn--primary" onClick={pickClass}>{"Use " + page.name}</button>
+        </div>
+      </>
+    );
   }
 
   if (stage === "review") {
@@ -131,7 +248,9 @@ function ScanDialog() {
         <div className="modal__body scan">
           {rows.length ? (
             <p className="text-small" style={{ margin: "0 0 12px" }}>
-              Found <strong>{rows.length}</strong> classes{days ? " on " + days + (days === 1 ? " day" : " days") : ""}. Check them, untick anything wrong, then save.
+              {pages.length > 0 && <><strong>{className}</strong>: </>}
+              found <strong>{rows.length}</strong> classes{days ? " on " + days + (days === 1 ? " day" : " days") : ""}. Check them, untick anything wrong, then save.
+              {pages.length > 1 && <> <button type="button" className="link-btn" onClick={() => setStage("class")}>Not your class?</button></>}
             </p>
           ) : (
             <p className="text-small" style={{ margin: 0 }}>No classes found in that picture.{note ? " " + note : ""} Try a clearer photo, or add classes by hand.</p>
@@ -142,7 +261,8 @@ function ScanDialog() {
               <div key={r.key} className={"scan__row" + (r.keep ? "" : " is-off")}>
                 <input type="checkbox" className="scan__keep" checked={r.keep} aria-label={"Keep " + r.subject + " on " + r.day}
                   onChange={(e) => edit(r.key, { keep: e.target.checked })} />
-                <label className="scan__field scan__subject"><span>Subject</span>
+                <label className="scan__field scan__subject">
+                  <span>{r.label && norm(r.label) !== norm(r.subject) ? "Subject · " + r.label : "Subject"}</span>
                   <select className="select select--sm" value={r.subjectId} onChange={(e) => edit(r.key, { subjectId: e.target.value })}>
                     {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     <option value={NEW}>New: {r.subject}</option>
@@ -173,7 +293,7 @@ function ScanDialog() {
           )}
         </div>
         <div className="modal__footer">
-          <button type="button" className="btn btn--ghost" onClick={() => setStage("pick")}>Back</button>
+          <button type="button" className="btn btn--ghost" onClick={() => setStage(pages.length ? "class" : "pick")}>Back</button>
           <button type="button" className="btn btn--primary" disabled={!kept.length} onClick={save}>Save {kept.length} classes</button>
         </div>
       </>
@@ -184,15 +304,16 @@ function ScanDialog() {
     <>
       <div className="modal__body scan">
         <p className="text-small muted" style={{ marginTop: 0 }}>
-          Take a photo of your timetable, or pick a screenshot or PDF. Synora reads it and lists every class for you to check before anything changes.
+          Pick this week's timetable PDF from the college (the class-wise one), or take a photo or screenshot of your
+          timetable. Synora lists every class for you to check before anything changes.
         </p>
         <input ref={input} type="file" accept="image/*,application/pdf,.pdf" hidden onChange={choose} />
         <button type="button" className="scan__drop" onClick={() => input.current.click()} disabled={stage === "reading"}>
           {preview ? <img src={preview} alt="The chosen timetable" />
             : file ? <span className="scan__file"><Icon name="file" size={28} />{file.name}</span>
-            : <><Icon name="camera" size={28} /><strong>Take or choose a photo</strong><span>JPG, PNG, WebP or PDF, up to 3.5 MB</span></>}
+            : <><Icon name="file" size={28} /><strong>Choose the PDF or a photo</strong><span>The college's class-wise PDF is read on this device; photos up to 3.5 MB</span></>}
         </button>
-        {stage === "reading" && <p className="scan__reading" role="status"><span className="scan__spin" />Reading your timetable… this can take up to half a minute.</p>}
+        {stage === "reading" && <p className="scan__reading" role="status"><span className="scan__spin" />{file || !pages ? "Reading your timetable… this can take up to half a minute." : "Reading the PDF…"}</p>}
         {error && <p className="att__error" role="alert">{error}</p>}
       </div>
       <div className="modal__footer">
@@ -207,5 +328,5 @@ function ScanDialog() {
 
 export function useScanTimetable() {
   const modal = useModal();
-  return useCallback(() => modal.open({ title: "Timetable from a photo", size: "lg", content: <ScanDialog /> }), [modal]);
+  return useCallback(() => modal.open({ title: "This week's timetable", size: "lg", content: <ScanDialog /> }), [modal]);
 }

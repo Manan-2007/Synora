@@ -44,8 +44,7 @@ export default function LandingHeader() {
               </svg>
             </label>
 
-            <Link className="btn btn--ghost btn--sm" to="/login">Sign in</Link>
-            <Link className="btn btn--primary btn--sm" to="/signup">Create account</Link>
+            <Link className="btn btn--primary btn--sm" to="/login">Sign in with Chalkpad</Link>
           </div>
         </nav>
 
@@ -53,8 +52,7 @@ export default function LandingHeader() {
           <ul>
             {SECTION_LINKS.map((l) => <li key={l.href}><a href={l.href}>{l.label}</a></li>)}
           </ul>
-          <Link className="btn btn--primary" to="/signup">Create account</Link>
-          <Link className="btn btn--ghost" to="/login">Sign in</Link>
+          <Link className="btn btn--primary" to="/login">Sign in with Chalkpad</Link>
         </div>
       </div>
     </header>

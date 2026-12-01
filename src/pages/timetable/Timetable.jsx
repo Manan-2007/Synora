@@ -214,9 +214,9 @@ export default function Timetable() {
         <div className="empty">
           <EmptyArt name="timetable" />
           <p className="empty__title">Add your subjects first</p>
-          <p className="empty__text">Your timetable is built from your subject list. Add them, or scan a photo of your timetable and Synora adds them for you.</p>
+          <p className="empty__text">Your timetable is built from your subject list. Add them, or import the college's timetable PDF (or a photo) and Synora adds them for you.</p>
           <div className="row row--wrap" style={{ justifyContent: "center", gap: 10, marginTop: 16 }}>
-            <button type="button" className="btn btn--primary" onClick={openScan}><Icon name="camera" size={16} />Scan a photo</button>
+            <button type="button" className="btn btn--primary" onClick={openScan}><Icon name="file" size={16} />Import timetable</button>
             <Link className="btn btn--ghost" to="/settings">Add subjects</Link>
           </div>
         </div>
@@ -228,9 +228,9 @@ export default function Timetable() {
         <div className="empty">
           <EmptyArt name="timetable" />
           <p className="empty__title">No classes yet</p>
-          <p className="empty__text">Scan a photo of your timetable, or walk through the week and add your classes by hand.</p>
+          <p className="empty__text">Import the college's timetable PDF or a photo of it, or walk through the week and add your classes by hand.</p>
           <div className="row row--wrap" style={{ justifyContent: "center", gap: 10, marginTop: 16 }}>
-            <button type="button" className="btn btn--primary" onClick={openScan}><Icon name="camera" size={16} />Scan a photo</button>
+            <button type="button" className="btn btn--primary" onClick={openScan}><Icon name="file" size={16} />Import timetable</button>
             <button type="button" className="btn btn--ghost" onClick={openSetup}>Set it up by hand</button>
           </div>
         </div>
@@ -280,7 +280,7 @@ export default function Timetable() {
             </button>
           )}
           <button type="button" className="btn btn--ghost" onClick={openScan}>
-            <Icon name="camera" size={16} />Scan a photo
+            <Icon name="file" size={16} />Import timetable
           </button>
           <button type="button" className="btn btn--ghost" onClick={() => openClassForm(null)}>
             <PlusIcon />

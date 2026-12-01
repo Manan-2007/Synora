@@ -8,6 +8,7 @@
 
      • a missing column is added (ALTER TABLE … ADD COLUMN)
      • a missing table is created (CREATE TABLE IF NOT EXISTS)
+     • a missing index is added (ALTER TABLE … ADD … KEY)
 
    Every step checks first, so running it again changes nothing.
    database/schema.sql already contains the final shape for a
@@ -29,6 +30,18 @@ const COLUMNS = [
   ["notes", "attachments", "JSON NULL AFTER category"],
   ["attendance", "dl", "SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER attended"],
   ["attendance", "ml", "SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER dl"],
+  ["attendance", "synced_at", "DATETIME(3) NULL AFTER ml"],
+  /* Signing in with a college roll number (server/rollAuth.js). */
+  ["users", "roll_no", "VARCHAR(20) NULL AFTER email"],
+  ["users", "portal_key_hash", "CHAR(60) NULL AFTER password_hash"],
+  ["profiles", "class_name", "VARCHAR(40) NOT NULL DEFAULT '' AFTER semester"],
+];
+
+/* Indexes added after the first release: [table, index, clause]. (TiDB
+   can't add a column and its UNIQUE key in one statement, so the key on a
+   new column comes here, after the column exists.) */
+const INDEXES = [
+  ["users", "uq_users_roll", "ADD UNIQUE KEY uq_users_roll (roll_no)"],
 ];
 
 /* Tables added after the first release. */
@@ -97,6 +110,45 @@ const TABLES = [
      PRIMARY KEY (user_id, \`key\`),
      CONSTRAINT fk_pushsent_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
    )`,
+  /* A linked college portal (server/portal.js). session_data and
+     pending_data are AES-256-GCM sealed with PORTAL_SECRET. */
+  `CREATE TABLE IF NOT EXISTS portal_links (
+     user_id      INT UNSIGNED NOT NULL,
+     roll_no      VARCHAR(30)  NOT NULL DEFAULT '',
+     state        ENUM('pending', 'active', 'expired') NOT NULL DEFAULT 'pending',
+     session_data TEXT         NULL,
+     pending_data TEXT         NULL,
+     pending_at   DATETIME(3)  NULL,
+     subject_map  JSON         NULL,
+     mapped       BOOLEAN      NOT NULL DEFAULT FALSE,
+     snapshot     JSON         NULL,
+     session_name VARCHAR(40)  NULL,
+     register     JSON         NULL,
+     grade_card   JSON         NULL,
+     grades_checked_at DATETIME(3) NULL,
+     linked_at    DATETIME(3)  NULL,
+     last_sync_at DATETIME(3)  NULL,
+     last_ok_at   DATETIME(3)  NULL,
+     last_error   VARCHAR(200) NULL,
+     next_sync_at DATETIME(3)  NULL,
+     PRIMARY KEY (user_id),
+     KEY ix_portal_due (state, next_sync_at),
+     CONSTRAINT fk_portal_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+   )`,
+  /* A roll-number sign-in in progress: the OTP step, then (for a roll
+     number Synora hasn't seen) "new account or an existing one?". The
+     browser holds a random ticket; only its SHA-256 is stored, and the
+     portal state is sealed like portal_links'. */
+  `CREATE TABLE IF NOT EXISTS portal_signins (
+     id         CHAR(64)     NOT NULL,
+     roll_no    VARCHAR(30)  NOT NULL,
+     state      ENUM('otp', 'verified') NOT NULL,
+     data       TEXT         NOT NULL,
+     attempts   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+     created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+     PRIMARY KEY (id),
+     KEY ix_signins_created (created_at)
+   )`,
   `CREATE TABLE IF NOT EXISTS password_resets (
      token_hash CHAR(64)     NOT NULL,
      user_id    INT UNSIGNED NOT NULL,
@@ -131,6 +183,16 @@ async function upgrade() {
     if (!have.has(table + "." + column)) {
       await pool.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
       console.log("Schema: added", table + "." + column);
+    }
+  }
+  const [idx] = await pool.query(
+    "SELECT DISTINCT TABLE_NAME AS t, INDEX_NAME AS i FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()",
+  );
+  const haveIdx = new Set(idx.map((r) => r.t + "." + r.i));
+  for (const [table, index, clause] of INDEXES) {
+    if (!haveIdx.has(table + "." + index)) {
+      await pool.query(`ALTER TABLE ${table} ${clause}`);
+      console.log("Schema: added index", table + "." + index);
     }
   }
 }

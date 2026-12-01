@@ -477,3 +477,55 @@ a.logo:focus-visible {
   transform: none;
   box-shadow: none;
 }
+
+/* ---- Class quick picks (components/ClassField.jsx) ---- */
+.class-picks { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.class-pick {
+  min-width: 52px;
+  padding: 6px var(--space-12);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.class-pick:hover { border-color: var(--color-brand); }
+.class-pick:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.class-pick.is-on { color: var(--color-on-brand); background: var(--color-brand); border-color: var(--color-brand); }
+
+/* A button that reads as a text link, inside a sentence. */
+.link-btn {
+  padding: 0;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  color: var(--color-brand);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.link-btn:hover { text-decoration: underline; }
+.link-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+
+
+/* ---- Select (moved from app.css so onboarding gets it too) ---- */
+.select, textarea.input { width: 100%; }
+
+.select {
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-body);
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235F6A70' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-12) center;
+  padding-right: var(--space-32);
+}
+
+.select:focus { outline: none; border-color: var(--color-brand); box-shadow: var(--focus-ring); }

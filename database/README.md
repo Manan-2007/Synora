@@ -244,6 +244,58 @@ Each account can scan 15 times a day. On Gemini's free tier Google may use what'
 products, so scan only the timetable itself. To use Claude instead, set `ANTHROPIC_API_KEY` (and
 optionally `SCAN_MODEL`); if both keys are set, Gemini is used.
 
+## 9. Attendance from the college portal (Chalkpad)
+
+Students at CUIET can connect Synora to **Chalkpad Pro** (Settings → *College portal*): roll number,
+Chalkpad password, then the OTP the college emails. Synora then reads their subject-wise attendance
+from the portal and fills in the Attendance page itself, so nobody presses + / − or answers
+"Did you attend?" for those subjects again.
+
+1. Make up a long random secret (40+ characters, e.g. from a password manager's generator).
+2. In Vercel add `PORTAL_SECRET` = that secret (*Sensitive*), then **Redeploy**.
+3. The scheduler from part 7 (cron-job.org, every minute) also runs the background sync: each
+   connected account is read about every 2 hours from 7 am to 8 pm IST, then at 8 am. Without
+   that job, attendance still updates with **Sync now** and the daily backstop.
+
+How it works and what is kept:
+
+* Synora talks to the portal the way the Chalkpad Pro phone app does (its mobile API; the website
+  sits behind a captcha). There is no official API, so a change on Chalkpad's side can break it.
+  `server/chalkpad.js` holds every request and the attendance parser.
+* The **password goes to Chalkpad once**, for the sign-in, and is never stored or logged.
+* What is kept, in `portal_links`: the roll number, the session Chalkpad hands back, **sealed with
+  AES-256-GCM** under a key derived from `PORTAL_SECRET`, the subject matches, and the last
+  attendance read. Changing `PORTAL_SECRET` makes every stored session unreadable, which just means
+  everyone reconnects.
+* Each sync also reads the **class-by-class register** (the calendar and planner on each subject's
+  card, and day-specific notifications such as "DBMS · Mon 1 Dec: present ×2"), the **semester
+  list** and, every 6 hours, the **grade card** (*CGPA → Import from Chalkpad*; a notification says
+  when new results appear).
+* **A new semester needs no new sign-in.** The same session reads any semester, so when the next
+  one starts (by the dates on Chalkpad's semester list) Synora switches to it by itself, keeps last
+  semester's counts as they ended, and asks the student to match the new subjects once the college
+  uploads attendance.
+* When Chalkpad ends the session, the link turns *expired*, the student gets a "Reconnect Chalkpad"
+  notification, and Attendance keeps the last counts until they sign in again.
+* **Disconnect** deletes the row; the attendance counts stay, editable by hand again.
+
+**Signing in with the roll number** (server/rollAuth.js). The same setup lets a student skip the
+Synora sign-up: on the sign-in page they type their roll number and Chalkpad password.
+
+* The first time, Chalkpad checks the password and emails an OTP; a roll number Synora hasn't seen
+  then gets its account (username = the roll number, named and filed under the course Chalkpad
+  gives), with the portal linked in the same step. There is no other sign-up: `/api/signup` only
+  re-creates the shared demo account.
+* `users.roll_no` (unique) is the identity; `users.portal_key_hash` is a bcrypt of the key the
+  browser derives from the Chalkpad password, so the next sign-in skips the OTP. A new Chalkpad
+  password simply goes through Chalkpad again. The password itself is never stored.
+* Between the steps the browser holds a random ticket; `portal_signins` keeps only its SHA-256 and
+  the sealed portal state, for at most an hour.
+* `profiles.class_name` is the student's class ("CSE-AIML 3G3"), asked at setup: the weekly
+  timetable PDF opens on that page by itself.
+* Moving an existing database over to roll numbers: `database/clear-accounts.sql` deletes every
+  account but the demo one (back up first; it can't be undone).
+
 ---
 
 ## The tables
@@ -270,6 +322,8 @@ optionally `SCAN_MODEL`); if both keys are set, Gemini is used.
 | `push_subscriptions` | browser with reminders on | Web Push endpoint and keys, plus the browser's time zone |
 | `push_sent` | reminder already pushed | so each class / morning digest goes out once; kept 3 days |
 | `contact_messages` | message from the landing page's contact form | not tied to an account; nothing is emailed |
+| `portal_signins` | a roll-number sign-in in progress | the ticket's SHA-256, roll number, step, sealed portal state; gone within an hour |
+| `portal_links` | account connected to Chalkpad | roll number, the portal session (encrypted), subject matches, semester, last attendance read, register and grade card; `attendance.synced_at` marks counts that came from the portal |
 
 * Every table except `users` has a `user_id` foreign key to `users` with **`ON DELETE
   CASCADE`**: deleting an account deletes everything it owns.
@@ -322,6 +376,7 @@ DROP DATABASE synora;
 | `Unknown database 'synora'` | `schema.sql` hasn't been run on that server yet. |
 | `Port 4000 is already in use` | Change `API_PORT` in `server/.env`; the app follows it automatically. |
 | *Forgot password?* says email isn't set up | Add `BREVO_API_KEY` and `MAIL_FROM` in Vercel (part 6), then **Redeploy**. |
+| Settings → *College portal* says Chalkpad sync "isn't switched on" | Add `PORTAL_SECRET` (part 9), then **Redeploy**. |
 | Settings says reminders with Synora closed "aren't set up" | Add the VAPID keys and `CRON_SECRET` (part 7), then **Redeploy**. |
 | Reminders on, but nothing arrives with Synora closed | Check the GitHub secret `CRON_SECRET` matches Vercel's, and the *Push reminders* workflow runs green. |
 | Scanning says it "isn't set up" | Add `GEMINI_API_KEY` (part 8), then **Redeploy**. |

@@ -102,7 +102,7 @@ flowchart LR
 <td width="50%" valign="top">
 
 ### 🗓️ Timetable & calendar
-- **Scan your timetable:** take a photo (or pick a PDF) and Synora reads every class, for you to check before it's saved. At the end of each week it asks whether next week's is the same.
+- **This week's timetable, straight from the college PDF:** every weekend Synora asks whether next week's timetable is the same (on the dashboard, and as a Friday-evening notification). If it changed, pick the college's class-wise PDF (aSc Timetables): Synora reads it on your device, exactly and without AI, opens straight on your class (e.g. CSE-AIML 3G3, saved in your profile), counts labs as their subject (SDE Lab is SDE, as on Chalkpad), joins back-to-back slots, and shows the week for checking before it's saved. A photo or other PDF still works through the AI scanner.
 - A real week board: classes sized by their times, a line for *now*, and a colour for every subject. Day cards on phones.
 - A **month or week** calendar with every deadline and class on its day.
 - **Export to your calendar** as an `.ics` file (Google, Apple, Outlook): deadlines plus weekly classes.
@@ -122,6 +122,7 @@ flowchart LR
 <td valign="top">
 
 ### 📊 Attendance calculator
+- **Fills itself in from Chalkpad** (CUIET): connect once in Settings (roll number, password, the emailed OTP) and Synora reads your attendance from the college portal every couple of hours, tells you what changed ("DBMS · Mon 1 Dec: present ×2"), and stops asking. Each subject has a **planner** (every upcoming class day from your timetable, marked Go, Skip or No class, with where your percentage lands and how many you can still skip) and a **day-by-day calendar** of the register; **CGPA shows your official results** from the grade card with a what-if for this semester's grades; and a new semester is picked up by itself. The password is never stored. ([database/README.md](database/README.md), part 9)
 - One-tap **+ / −** per subject, and exactly how many classes you can **safely miss** or **must attend** to reach your target.
 - **"Did you attend?"**: after each class in your timetable, the dashboard asks, and so does a notification (Attended / Missed buttons). One tap updates the count, **by the hour**: a 2-hour lab counts as 2 classes, the way colleges count attendance.
 - **Duty leave (DL) and medical leave (ML)** per subject, kept apart from *Attended* as on the college portal: they count as present, so the percentage is (attended + DL + ML) ÷ held.
@@ -167,6 +168,7 @@ flowchart LR
 <td valign="top">
 
 ### 🔐 Accounts that follow you
+- **Sign in with your roll number** (CUIET): your Chalkpad roll number and password are your Synora account. There is no sign-up form: Chalkpad checks the password the first time (with the code it emails), Synora asks your class once, and that one sign-in brings your subjects, attendance syncing, calendar and grade card. The password is reset on Chalkpad, never stored by Synora.
 - Your workspace is saved in **MySQL** and loads on any device. Open the site again and you're straight back in your dashboard.
 - Change your password, **reset it by email**, or delete the account and everything in it.
 - A **demo account** with a full semester of sample data, one click from the sign-in page.

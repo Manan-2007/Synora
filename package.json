@@ -17,6 +17,7 @@
     "bcryptjs": "3.0.3",
     "express": "5.2.1",
     "mysql2": "3.24.5",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router": "^8.4.0",

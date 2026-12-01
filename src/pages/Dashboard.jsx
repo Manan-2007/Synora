@@ -27,8 +27,9 @@ import { formatTime } from "../lib/time.js";
    is asked about once a day. */
 /* ---- End of the week: same timetable next week? ----
    From Friday noon to Sunday, if there is a timetable, ask once per week
-   (remembered on this device). "It changed" offers the photo scanner or
-   the timetable page. */
+   (remembered on this device). "It changed" opens the timetable import:
+   the college's class-wise PDF (read on the device, labs folded into
+   their subject) or a photo — or the timetable page to edit by hand. */
 function nextMonday(now = new Date()) {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((8 - now.getDay()) % 7 || 7));
   return toISODate(d);
@@ -66,10 +67,10 @@ function WeekCheck() {
         </>
       ) : (
         <>
-          <p className="text-small muted" style={{ margin: "0 0 12px" }}>Scan the new timetable, or change the classes by hand.</p>
+          <p className="text-small muted" style={{ margin: "0 0 12px" }}>Pick the college's new timetable PDF (or a photo of it), or change the classes by hand.</p>
           <div className="attend-ask__actions">
             <button type="button" className="btn btn--primary btn--sm" onClick={() => { remember(); navigate("/timetable?scan=1"); }}>
-              <Icon name="camera" size={14} />Scan a photo
+              <Icon name="file" size={14} />Upload the new timetable
             </button>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => { remember(); navigate("/timetable"); }}>Edit by hand</button>
           </div>

@@ -688,6 +688,9 @@
 .ob-subject, .ob-preview, .ob-theme { border-radius: 20px; }
 .ob-track__option { border-radius: var(--radius-pill); }
 .ob-track__option.is-selected, .ob-theme.is-selected { border-color: var(--color-brand); background-color: color-mix(in srgb, var(--color-brand) 12%, transparent); }
+/* On the glass the chosen option keeps readable text (not the on-brand
+   colour meant for a solid brand fill) and a stronger tint. */
+.ob-track__option.is-selected { color: var(--color-text); font-weight: var(--weight-semibold); background-color: color-mix(in srgb, var(--color-brand) 30%, transparent); }
 .ob-steps { border-radius: 24px; gap: 6px 12px; padding: 10px 16px; width: fit-content; max-width: 100%; margin-inline: auto; margin-bottom: var(--space-24); }
 /* Six steps don't fit with every label: numbers for all, the name for the current one */
 .ob-step:not(.is-current) .ob-step__label { display: none; }
