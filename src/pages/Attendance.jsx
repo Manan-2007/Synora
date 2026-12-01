@@ -260,10 +260,15 @@ export default function Attendance() {
     const p = code && ((link && link.subjects) || []).find((x) => x.code === code);
     return p && p.to ? p.to : null;
   };
+  /* A subject whose last class is three weeks behind the newest one has
+     finished (OOP ending mid-semester), rather than waiting on a teacher. */
+  const latestMarked = ((link && link.subjects) || []).reduce((m, x) => (x.to && x.to > m ? x.to : m), "");
+  const finished = (date) => !!latestMarked && (new Date(latestMarked) - new Date(date)) / 864e5 > 21;
   const markedLabel = (date) => {
     const d = new Date(date + "T00:00:00");
     const days = Math.round((new Date(new Date().toDateString()) - d) / 864e5);
     const when = d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    if (finished(date)) return "Classes ended " + when;
     return "Marked till " + when + (days === 0 ? " (today)" : days === 1 ? " (yesterday)" : days > 1 ? " (" + days + " days ago)" : "");
   };
   function openCalendar(subjectId) {
@@ -395,7 +400,7 @@ export default function Attendance() {
                           <h2 className="att-card__name">{r.subject}</h2>
                           {fromPortal && <span className="att-card__tag" title="Filled in from Chalkpad"><Icon name="cloudCheck" size={12} />Chalkpad</span>}
                           {fromPortal && markedTo(r.subjectId) && (
-                            <span className={"att-card__marked" + (Math.round((Date.now() - new Date(markedTo(r.subjectId) + "T00:00:00")) / 864e5) > 7 ? " is-stale" : "")}
+                            <span className={"att-card__marked" + (!finished(markedTo(r.subjectId)) && Math.round((Date.now() - new Date(markedTo(r.subjectId) + "T00:00:00")) / 864e5) > 7 ? " is-stale" : "")}
                               title="The last day your teacher has uploaded attendance for, on Chalkpad">
                               <Icon name="calendar" size={12} />{markedLabel(markedTo(r.subjectId))}
                             </span>
