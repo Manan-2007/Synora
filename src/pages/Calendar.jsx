@@ -2,6 +2,7 @@ import { useState } from "react";
 import Icon from "../components/Icon.jsx";
 import TaskRow from "../components/tasks/TaskRow.jsx";
 import DayClasses from "../components/DayClasses.jsx";
+import HolidayPanel, { useClassWeek, classesOn } from "../components/HolidayPlanner.jsx";
 import { useTaskForm } from "../components/tasks/TaskForm.jsx";
 import { useModal, useModalClose } from "../components/modal/ModalProvider.jsx";
 import useStore from "../hooks/useStore.js";
@@ -16,7 +17,11 @@ import { todayISO, formatDate, toISODate } from "../lib/util.js";
    that also shows that week's classes. Clicking a day lists its classes
    (what Chalkpad marked, or the timetable for days ahead), what's due,
    and lets you add a task for that date. Chips take their subject's colour;
-   a red dot marks critical and high-priority work. */
+   a red dot marks critical and high-priority work.
+
+   "Plan a holiday" turns the month into a range picker: tap the first
+   and last day off, and the holiday planner (components/HolidayPlanner)
+   shows each subject's attendance after the break. */
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
@@ -83,7 +88,7 @@ const isoOf = (d) => toISODate(d);
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const startOfWeek = (d) => addDays(d, -d.getDay());
 
-function MonthView({ cursor, byDate, today, openDay }) {
+function MonthView({ cursor, byDate, today, openDay, holiday }) {
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
   const firstDay = new Date(year, month, 1).getDay();
@@ -106,6 +111,22 @@ function MonthView({ cursor, byDate, today, openDay }) {
           }
           const iso = year + "-" + String(month + 1).padStart(2, "0") + "-" + String(c.day).padStart(2, "0");
           const items = byDate[iso] || [];
+          if (holiday) {
+            /* Holiday mode: days ahead are picked, with their classes shown. */
+            const past = iso < today;
+            const n = past ? 0 : classesOn(holiday.subjects, iso);
+            const { from, to } = holiday.range;
+            const inRange = from && iso >= from && iso <= (to || from);
+            return (
+              <button key={i} type="button" disabled={past} onClick={() => holiday.pick(iso)}
+                aria-label={formatDate(iso) + (past ? "" : ": " + n + " classes") + (inRange ? ", day off" : "")} aria-pressed={!!inRange}
+                className={"cal-cell cal-cell--hol" + (iso === today ? " cal-cell--today" : "") + (past ? " is-past" : "") +
+                  (inRange ? " is-off" : "") + (iso === from || iso === to ? " is-edge" : "")}>
+                <span className="cal-cell__num">{c.day}</span>
+                {!past && <span className={"cal-cell__classes" + (n ? "" : " is-free")}>{n ? <>{n}<span className="cal-cell__word">{n === 1 ? " class" : " classes"}</span></> : "Free"}</span>}
+              </button>
+            );
+          }
           const label = formatDate(iso) + (items.length ? ": " + items.length + " due" : "");
           return (
             <button key={i} type="button" onClick={() => openDay(iso)} aria-label={label}
@@ -180,9 +201,23 @@ export default function Calendar() {
   }
 
   function shift(delta) {
-    setCursor((c) => (view === "week"
+    setCursor((c) => (view === "week" && !planning
       ? addDays(c, delta * 7)
       : new Date(c.getFullYear(), c.getMonth() + delta, 1)));
+  }
+
+  const [planning, setPlanning] = useState(false);
+  const [range, setRange] = useState({ from: null, to: null });
+  const week = useClassWeek(todayISO());
+
+  /* First tap: first day off; second: the last (earlier → starts again). */
+  function pick(iso) {
+    setRange((r) => (!r.from || r.to || iso < r.from ? { from: iso, to: null } : { from: r.from, to: iso }));
+  }
+  function togglePlanning() {
+    if (!planning) setView("month");
+    setPlanning(!planning);
+    setRange({ from: null, to: null });
   }
 
   function openDay(iso) {
@@ -207,8 +242,13 @@ export default function Calendar() {
   return (
     <>
       <div className="page__header">
-        <p className="page__subtitle">Your classes and deadlines. Tap a day to see its classes and what's due.</p>
+        <p className="page__subtitle">{planning
+          ? (range.from && !range.to ? "Now tap the last day off." : "Tap the first and last day of your holiday. Each day shows its classes.")
+          : "Your classes and deadlines. Tap a day to see its classes and what's due."}</p>
         <div className="page__actions">
+          <button type="button" className={"btn " + (planning ? "btn--primary" : "btn--ghost")} aria-pressed={planning} onClick={togglePlanning}>
+            <Icon name="sun" size={16} />{planning ? "Done planning" : "Plan a holiday"}
+          </button>
           <button type="button" className="btn btn--ghost" onClick={() => exportCalendar({ tasks: true, classes: true })}
             title="Deadlines and weekly classes as an .ics file">
             <Icon name="download" size={16} />Export to calendar
@@ -216,17 +256,19 @@ export default function Calendar() {
         </div>
       </div>
 
-      <div>
+      <div className={planning ? "cal-layout is-planning" : "cal-layout"}>
         <div className="card card--pad">
           <div className="cal__head">
             <span className="cal__month">{title}</span>
             <div className="cal__nav">
-              <div className="segmented cal__views" role="group" aria-label="Calendar view">
-                <button type="button" className={view === "month" ? "is-active" : ""}
-                  aria-pressed={view === "month"} onClick={() => setView("month")}>Month</button>
-                <button type="button" className={view === "week" ? "is-active" : ""}
-                  aria-pressed={view === "week"} onClick={() => setView("week")}>Week</button>
-              </div>
+              {!planning && (
+                <div className="segmented cal__views" role="group" aria-label="Calendar view">
+                  <button type="button" className={view === "month" ? "is-active" : ""}
+                    aria-pressed={view === "month"} onClick={() => setView("month")}>Month</button>
+                  <button type="button" className={view === "week" ? "is-active" : ""}
+                    aria-pressed={view === "week"} onClick={() => setView("week")}>Week</button>
+                </div>
+              )}
               <button type="button" className="icon-btn" aria-label={view === "week" ? "Previous week" : "Previous month"}
                 onClick={() => shift(-1)}>
                 <Icon name="chevronLeft" size={18} />
@@ -239,11 +281,12 @@ export default function Calendar() {
             </div>
           </div>
 
-          {view === "week"
+          {view === "week" && !planning
             ? <WeekView cursor={cursor} byDate={byDate} today={today} openDay={openDay} />
-            : <MonthView cursor={cursor} byDate={byDate} today={today} openDay={openDay} />}
+            : <MonthView cursor={cursor} byDate={byDate} today={today} openDay={openDay}
+              holiday={planning ? { subjects: week.subjects, range, pick } : null} />}
 
-          {subjects.length > 0 && (
+          {subjects.length > 0 && !planning && (
             <div className="cal-legend" aria-label="Legend">
               {subjects.map((s) => (
                 <span key={s.id} className="cal-legend__item">
@@ -256,6 +299,9 @@ export default function Calendar() {
             </div>
           )}
         </div>
+        {planning && (
+          <HolidayPanel week={week} range={range} onClear={() => setRange({ from: null, to: null })} onClose={togglePlanning} />
+        )}
       </div>
     </>
   );
