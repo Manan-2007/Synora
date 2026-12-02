@@ -8,9 +8,20 @@
 
 const SIDE = 256;
 
+/* Decoded by hand: the site's Content-Security-Policy doesn't let
+   fetch() read data: URLs. */
+function dataUrlToBlob(url) {
+  const m = /^data:([^;,]+);base64,(.*)$/.exec(url);
+  if (!m) throw new Error("That picture couldn't be opened. Try a JPG or PNG.");
+  const bin = atob(m[2]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: m[1] });
+}
+
 /* A File, Blob or data: URL → "data:image/jpeg;base64,…" */
 export async function squarePhoto(source) {
-  const blob = typeof source === "string" ? await (await fetch(source)).blob() : source;
+  const blob = typeof source === "string" ? dataUrlToBlob(source) : source;
   let bitmap;
   try {
     bitmap = await createImageBitmap(blob);
