@@ -112,6 +112,10 @@ export const api = {
   portalPhoto: (token) => request("POST", "/portal/photo", {}, token),
   portalGrades: (token) => request("GET", "/portal/grades", undefined, token),
   adminStats: (token) => request("GET", "/admin/stats", undefined, token),
+  feedbackSend: (token, body) => request("POST", "/feedback", body, token),
+  feedbackMine: (token) => request("GET", "/feedback", undefined, token),
+  adminFeedback: (token) => request("GET", "/admin/feedback", undefined, token),
+  adminFeedbackAnswer: (token, id, body) => request("POST", "/admin/feedback/" + id, body, token),
 
   /* Last-chance save while the page is closing: keepalive lets the request
      finish after the tab is gone. */

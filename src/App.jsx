@@ -25,6 +25,7 @@ const PAGES = {
   Achievements: () => import("./pages/Achievements.jsx"),
   Notifications: () => import("./pages/Notifications.jsx"),
   Settings: () => import("./pages/Settings.jsx"),
+  Feedback: () => import("./pages/Feedback.jsx"),
 };
 const AppLayout = lazy(PAGES.AppLayout);
 const Login = lazy(PAGES.Login);
@@ -41,6 +42,7 @@ const Attendance = lazy(PAGES.Attendance);
 const Achievements = lazy(PAGES.Achievements);
 const Notifications = lazy(PAGES.Notifications);
 const Settings = lazy(PAGES.Settings);
+const Feedback = lazy(PAGES.Feedback);
 
 function prefetchPages() {
   const run = () => Object.values(PAGES).forEach((load) => load().catch(() => {}));
@@ -102,6 +104,7 @@ export default function App() {
         <Route path="/achievements" element={<Achievements />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/feedback" element={<Feedback />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

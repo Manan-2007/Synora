@@ -692,7 +692,7 @@ async function addNotification(userId, title, body, key) {
 }
 
 /* In the bell, and as a push when Synora is closed. */
-async function tell(userId, note) {
+export async function tell(userId, note) {
   await addNotification(userId, note.title, note.body, note.key);
   if (pushReady()) await sendToUser(userId, { title: note.title, body: note.body, tag: note.tag, url: note.url });
 }

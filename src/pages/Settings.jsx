@@ -25,6 +25,7 @@ import PortalCard from "../components/PortalCard.jsx";
 import ClassField from "../components/ClassField.jsx";
 import MyInfoCard from "../components/MyInfo.jsx";
 import AdminCard from "../components/AdminCard.jsx";
+import AdminFeedback from "../components/AdminFeedback.jsx";
 
 /* =========================================================
    Settings — who you are, what you study, how it looks, and
@@ -677,6 +678,7 @@ export default function Settings() {
           <RemindersCard />
           <InstallCard />
           <AdminCard />
+          <AdminFeedback />
 
           <div className="card">
             <div className="card__header"><span className="card__title">Account</span></div>

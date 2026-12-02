@@ -16,6 +16,7 @@ export const NAV = [
   { group: "Account", items: [
     { id: "notifications", label: "Notifications", path: "/notifications", icon: "bell" },
     { id: "settings", label: "Settings", path: "/settings", icon: "settings" },
+    { id: "feedback", label: "Feedback", path: "/feedback", icon: "star" },
   ] },
 ];
 

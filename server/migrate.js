@@ -51,6 +51,21 @@ const INDEXES = [
 
 /* Tables added after the first release. */
 const TABLES = [
+  `CREATE TABLE IF NOT EXISTS feedback (
+     id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+     user_id    INT UNSIGNED NULL,
+     kind       ENUM('problem', 'idea', 'other') NOT NULL DEFAULT 'other',
+     mood       TINYINT UNSIGNED NULL,
+     message    TEXT         NOT NULL,
+     page       VARCHAR(120) NOT NULL DEFAULT '',
+     device     VARCHAR(160) NOT NULL DEFAULT '',
+     status     ENUM('new', 'seen', 'done') NOT NULL DEFAULT 'new',
+     reply      TEXT         NULL,
+     created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+     PRIMARY KEY (id),
+     KEY ix_feedback_user (user_id, created_at),
+     CONSTRAINT fk_feedback_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+   )`,
   `CREATE TABLE IF NOT EXISTS semesters (
      user_id  INT UNSIGNED NOT NULL,
      id       VARCHAR(40)  NOT NULL,

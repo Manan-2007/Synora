@@ -275,7 +275,7 @@ export default function Attendance() {
   function openCalendar(subjectId) {
     const subject = store.subjects.byId(subjectId);
     if (!subject) return;
-    modal.open({ title: subject.name, size: "lg", content: <AttendanceCalendar subjectId={subjectId} code={codeOf(subjectId)} /> });
+    modal.open({ title: subject.name, content: <AttendanceCalendar subjectId={subjectId} code={codeOf(subjectId)} /> });
   }
 
   function openRegister() {
@@ -475,7 +475,7 @@ export default function Attendance() {
 
                       {fromPortal && (
                         <button type="button" className="btn btn--ghost btn--sm btn--block att-card__plan" onClick={() => openCalendar(r.subjectId)}>
-                          <Icon name="calendar" size={15} />Plan ahead · day by day
+                          <Icon name="calendar" size={15} />Calendar · plan ahead
                         </button>
                       )}
                     </article>

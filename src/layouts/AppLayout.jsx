@@ -51,6 +51,10 @@ export default function AppLayout() {
   useLayoutEffect(() => {
     if (!authed) return;
     if (lastPath.current !== null && lastPath.current !== pathname) clearToasts();
+    /* Feedback says which page it was sent about. */
+    if (pathname === "/feedback" && lastPath.current && lastPath.current !== pathname) {
+      try { sessionStorage.setItem("synora-last-page", lastPath.current); } catch { /* storage blocked */ }
+    }
     lastPath.current = pathname;
     refresh();
   }, [authed, pathname]);

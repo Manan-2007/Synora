@@ -40,6 +40,10 @@
      GET  /api/portal/register     every class this semester, for the calendar
      GET  /api/portal/grades       the grade card, for the CGPA import
      POST /api/portal/photo        the Chalkpad photo as a data: URL, for the avatar
+     POST /api/feedback            { kind, mood, message, page, device } from a student
+     GET  /api/feedback            the student's own feedback, with replies
+     GET  /api/admin/feedback      admins: every feedback + contact message
+     POST /api/admin/feedback/:id  admins: { status, reply }
      POST /api/portal/disconnect   forget the link
      GET  /api/admin/stats         sync health and Chalkpad session lifetimes (SYNORA_ADMINS only)
 
@@ -60,6 +64,7 @@ import { pool, transaction, configured } from "./db.js";
 import { ensureSchema } from "./migrate.js";
 import { pushReady, subscribe, unsubscribe, sendToUser, tick } from "./push.js";
 import { scanProvider, readTimetable } from "./scan.js";
+import * as feedback from "./feedback.js";
 import { COLLECTIONS, applyChanges, changesFromCollections, loadCollections } from "./collections.js";
 import * as portal from "./portal.js";
 import * as roll from "./rollAuth.js";
@@ -605,6 +610,21 @@ const isAdmin = (username) => String(process.env.SYNORA_ADMINS || "").split(",")
 app.get("/api/portal", requireAuth, handle(async (req, res) => {
   res.json({ ...(await portal.status(req.userId)), admin: isAdmin(req.username) });
 }));
+/* Feedback (server/feedback.js). */
+const FEEDBACK_ERRORS = { "too-short": 400, "too-many": 429, "not-found": 404 };
+const feedbackRoute = (fn, adminOnly = false) => handle(async (req, res) => {
+  if (adminOnly && !isAdmin(req.username)) return res.status(403).json({ error: "not-admin" });
+  try {
+    res.json(await fn(req));
+  } catch (err) {
+    if (err instanceof feedback.FeedbackError) return res.status(FEEDBACK_ERRORS[err.code] || 400).json({ error: err.code });
+    throw err;
+  }
+});
+app.post("/api/feedback", requireAuth, feedbackRoute((req) => feedback.send(req.userId, req.username, req.body || {})));
+app.get("/api/feedback", requireAuth, feedbackRoute((req) => feedback.mine(req.userId)));
+app.get("/api/admin/feedback", requireAuth, feedbackRoute(() => feedback.inbox(), true));
+app.post("/api/admin/feedback/:id", requireAuth, feedbackRoute((req) => feedback.answer(Number(req.params.id), req.body || {}), true));
 app.get("/api/admin/stats", requireAuth, handle(async (req, res) => {
   if (!isAdmin(req.username)) return res.status(403).json({ error: "not-admin" });
   res.json(await portal.adminStats());
