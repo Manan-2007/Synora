@@ -29,6 +29,7 @@ import crypto from "node:crypto";
 import { pool, transaction } from "./db.js";
 import {
   startSignIn, verifyOtp, fetchAttendance, listSessions, pickSession, fetchRegister, fetchGradeCard, PortalError,
+  fetchStudent, fetchSubjectDetails, parseCourse,
 } from "./chalkpad.js";
 import { sendToUser, pushReady, once } from "./push.js";
 
@@ -136,6 +137,7 @@ export async function status(userId) {
       sessionName: row.session_name || null,
       hasRegister: !!row.register,
       hasGrades: !!row.grade_card,
+      student: publicStudent(parseJSON(row.student, null), parseJSON(row.subject_map, {})),
     },
   };
 }
@@ -241,32 +243,35 @@ export async function linkAfterSignIn(userId, rollNo, session) {
    number (a different student) starts the subject map from scratch; the
    same one (reconnecting after the session ran out) keeps it and syncs. */
 async function finishLink(userId, rollNo, session) {
-  const got = await pull(session, { grades: true });
+  const got = await pull(session, { grades: true, student: true });
   const { subjects } = got;
   const row = await getLink(pool, userId);
+  const student = mergeStudent(row ? parseJSON(row.student, null) : null, got.student);
   /* Same student, same semester: keep the subject matches. */
   const sameStudent = row && row.roll_no.toLowerCase() === rollNo.toLowerCase() && row.mapped &&
     (!row.session_name || row.session_name === got.sessionName);
   await pool.query(
     `INSERT INTO portal_links (user_id, roll_no, state, session_data, pending_data, pending_at, subject_map, mapped,
-       snapshot, session_name, register, grade_card, grades_checked_at,
+       snapshot, session_name, register, grade_card, grades_checked_at, student,
        linked_at, last_sync_at, last_ok_at, last_error, next_sync_at)
-     VALUES (?, ?, 'active', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3), NOW(3), NOW(3), NULL, NOW(3) + INTERVAL ? MINUTE)
+     VALUES (?, ?, 'active', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, NOW(3), ?, NOW(3), NOW(3), NOW(3), NULL, NOW(3) + INTERVAL ? MINUTE)
      ON DUPLICATE KEY UPDATE roll_no = VALUES(roll_no), state = 'active', session_data = VALUES(session_data),
        pending_data = NULL, pending_at = NULL, subject_map = VALUES(subject_map), mapped = VALUES(mapped),
        snapshot = VALUES(snapshot), session_name = VALUES(session_name), register = VALUES(register),
-       grade_card = VALUES(grade_card), grades_checked_at = NOW(3), linked_at = NOW(3), last_sync_at = NOW(3),
+       grade_card = VALUES(grade_card), grades_checked_at = NOW(3), student = VALUES(student), linked_at = NOW(3), last_sync_at = NOW(3),
        last_ok_at = NOW(3), last_error = NULL, next_sync_at = VALUES(next_sync_at)`,
     [userId, rollNo, seal(got.session), JSON.stringify(sameStudent ? parseJSON(row.subject_map, {}) : {}),
       !!sameStudent, JSON.stringify(subjects), got.sessionName,
       got.register ? JSON.stringify(got.register) : null, got.gradeCard ? JSON.stringify(got.gradeCard) : null,
-      minutesToNextSync()],
+      student ? JSON.stringify(student) : null, minutesToNextSync()],
   );
   if (sameStudent) {
     const result = await transaction((conn) => writeAttendance(conn, userId, subjects, parseJSON(row.subject_map, {}), true));
-    await pool.query("UPDATE portal_links SET subject_map = ? WHERE user_id = ?", [JSON.stringify(result.map), userId]);
+    const map = await applyStudent(userId, student, result.map, true);
+    await pool.query("UPDATE portal_links SET subject_map = ? WHERE user_id = ?", [JSON.stringify(map), userId]);
     return { linked: true, needsMap: false, changes: result.changes };
   }
+  await applyStudent(userId, student, {}, false);
   const [mine] = await pool.query("SELECT id, name FROM subjects WHERE user_id = ? ORDER BY position", [userId]);
   return { linked: true, needsMap: true, subjects, suggestions: suggestMap(subjects, mine) };
 }
@@ -374,7 +379,12 @@ export async function saveMap(userId, answer) {
     Object.assign(map, result.map);
     await conn.query("UPDATE portal_links SET subject_map = ?, mapped = TRUE WHERE user_id = ?", [JSON.stringify(map), userId]);
   });
-  return { map };
+  /* Then the rest of the semester's subjects, with their credits. */
+  const full = await applyStudent(userId, parseJSON(row.student, null), map, true);
+  if (JSON.stringify(full) !== JSON.stringify(map)) {
+    await pool.query("UPDATE portal_links SET subject_map = ? WHERE user_id = ?", [JSON.stringify(full), userId]);
+  }
+  return { map: full };
 }
 
 /* ---- Writing the portal's counts into Synora ----
@@ -425,6 +435,9 @@ async function writeAttendance(conn, userId, portalSubjects, mapIn, create) {
       await conn.query(
         "INSERT INTO attendance (user_id, id, subject_id, total, attended, dl, ml, synced_at, position) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(3), ?)",
         [userId, uid("att"), subjectId, total, attended, dl, ml, ++rowPos]);
+      /* Its first attendance: a subject made from the subject list (no
+         classes yet, so attendance off) starts showing on Attendance. */
+      await conn.query("UPDATE subjects SET track_attendance = TRUE WHERE user_id = ? AND id = ?", [userId, subjectId]);
     }
     /* Only rows that were already synced count as news: the first sync
        replaces hand-kept counts and isn't "you attended 80 classes". */
@@ -448,7 +461,7 @@ async function writeAttendance(conn, userId, portalSubjects, mapIn, create) {
    best effort: a failure there never stops attendance updating.
    When a newer semester has started, attendance is read for it and
    `rolled` says so. */
-async function pull(session, { grades = false } = {}) {
+async function pull(session, { grades = false, student = false } = {}) {
   let { subjects, session: fresh } = await fetchAttendance(session);
   let sessionName = null, rolled = null;
   try {
@@ -466,12 +479,150 @@ async function pull(session, { grades = false } = {}) {
   } catch (err) {
     if (err.code === "expired") throw err;
   }
-  let register = null, gradeCard = null;
+  let register = null, gradeCard = null, who = null;
   try { register = await fetchRegister(fresh); } catch { /* the calendar just isn't refreshed this time */ }
   if (grades) {
     try { gradeCard = await fetchGradeCard(fresh); } catch { /* tried again next time */ }
   }
-  return { subjects, session: fresh, sessionName, rolled, register, gradeCard };
+  /* Who the student is and this semester's subject list: on linking, with
+     the grade card (every few hours) and when a new semester starts. */
+  if (student || grades || rolled) {
+    const [a, b] = await Promise.all([
+      fetchStudent(fresh).catch(() => null),
+      fetchSubjectDetails(fresh).catch(() => null),
+    ]);
+    if (a || b) who = studentInfo(a, b, session.profile);
+  }
+  return { subjects, session: fresh, sessionName, rolled, register, gradeCard, student: who };
+}
+
+/* ---- The student, as Chalkpad has them ----
+   Kept in portal_links.student: the course line and what it says (any
+   stream: "2024-BBA-5 SEM" works as well as "2025-BE-CSE-AI&ML-3 SEM"),
+   the semester, and the semester's subjects with their credits. Nothing
+   personal beyond the name and roll number the account already has. */
+function studentInfo(who, details, login) {
+  const course = (who && who.course) || (login && login.course) || "";
+  const c = parseCourse(course);
+  return {
+    name: (login && login.name) || (who && who.name) || "",
+    rollNo: (who && who.rollNo) || "",
+    course: course.replace(/^\(|\)$/g, "").trim(),
+    program: c.program, degree: c.degree, branch: c.branch, batch: c.batch,
+    semester: (details && details.semester) || c.semester,
+    group: details ? mainGroup(details.subjects) : "",
+    subjects: details ? details.subjects : null,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+/* A newer read fills in; what it couldn't read stays as it was. */
+function mergeStudent(old, fresh) {
+  if (!fresh) return old;
+  if (!old) return fresh;
+  const out = { ...old };
+  for (const [k, v] of Object.entries(fresh)) if (v !== null && v !== "") out[k] = v;
+  return out;
+}
+
+/* The student's own group: the one most of the subjects share, without
+   Chalkpad's type letter ("U25AIML-G3", "P25AIML-G3" → "25AIML-G3"). */
+export function mainGroup(subjects) {
+  const count = {};
+  for (const s of subjects || []) {
+    if (!s.group || s.optional) continue;
+    const g = s.group.replace(/^[A-Z](?=\d)/, "");
+    count[g] = (count[g] || 0) + 1;
+  }
+  return Object.keys(count).sort((a, b) => count[b] - count[a])[0] || "";
+}
+
+function publicStudent(student, map) {
+  if (!student) return null;
+  const { name, rollNo, course, program, degree, branch, batch, semester, group, checkedAt } = student;
+  return {
+    name, rollNo, course, program, degree, branch, batch, semester, group, checkedAt,
+    subjects: Array.isArray(student.subjects)
+      ? student.subjects.map((s) => ({ ...s, subjectId: map[s.code] && map[s.code] !== "skip" ? map[s.code] : null }))
+      : null,
+  };
+}
+
+/* What Chalkpad says goes into Synora: the program and semester on the
+   profile, every subject's credits, and (once the subjects are matched)
+   the semester's subjects that have no attendance yet, as subjects of
+   their own with attendance off. A subject the student deleted
+   ("skip") stays deleted; credits someone typed in are kept.
+   → the subject map, with any new subjects in it. */
+export async function applyStudent(userId, student, mapIn, mapped) {
+  const map = { ...mapIn };
+  if (!student) return map;
+  await pool.query("INSERT IGNORE INTO profiles (user_id) VALUES (?)", [userId]);
+  const sets = [], values = [];
+  if (student.program) { sets.push("program = ?"); values.push(student.program.slice(0, 120)); }
+  if (student.semester) { sets.push("semester = ?"); values.push(String(student.semester).slice(0, 20)); }
+  if (sets.length) await pool.query(`UPDATE profiles SET ${sets.join(", ")} WHERE user_id = ?`, [...values, userId]);
+  if (!mapped || !Array.isArray(student.subjects) || !student.subjects.length) return map;
+
+  await transaction(async (conn) => {
+    const [mine] = await conn.query("SELECT id, name, credits, color, position FROM subjects WHERE user_id = ?", [userId]);
+    const byId = new Map(mine.map((s) => [s.id, s]));
+    const setCredits = async (id, credits) => {
+      const s = byId.get(id);
+      if (s && credits && !(Number(s.credits) > 0)) {
+        await conn.query("UPDATE subjects SET credits = ? WHERE user_id = ? AND id = ?", [credits, userId, id]);
+        s.credits = credits;
+      }
+    };
+    for (const p of student.subjects) {
+      const id = map[p.code];
+      if (id && id !== "skip") await setCredits(id, p.credits);
+    }
+    /* Registered for, credited, not optional, but no attendance yet. */
+    const missing = student.subjects.filter((p) => !map[p.code] && !p.optional && p.credits);
+    if (!missing.length) return;
+    const taken = new Set(Object.values(map));
+    const guess = suggestMap(missing, mine.filter((s) => !taken.has(s.id)));
+    let pos = mine.reduce((m, s) => Math.max(m, s.position), -1);
+    const used = new Set(mine.map((s) => s.color).filter(Boolean));
+    for (const p of missing) {
+      const match = guess[p.code];
+      if (match && match !== "new" && !taken.has(match)) {
+        map[p.code] = match;
+        taken.add(match);
+        await setCredits(match, p.credits);
+        continue;
+      }
+      const id = uid("sub");
+      const color = PALETTE.find((c) => !used.has(c)) || PALETTE[(pos + 1) % PALETTE.length];
+      used.add(color);
+      await conn.query(
+        "INSERT INTO subjects (user_id, id, name, credits, track_attendance, color, position) VALUES (?, ?, ?, ?, FALSE, ?, ?)",
+        [userId, id, p.name.slice(0, 100), p.credits, color, ++pos]);
+      map[p.code] = id;
+      taken.add(id);
+    }
+  });
+  return map;
+}
+
+/* The student's photo on Chalkpad, for "use my Chalkpad photo". Read when
+   asked (the link isn't kept) and only from the college's S3 bucket.
+   → { photo: "data:image/jpeg;base64,…" } */
+export async function photo(userId) {
+  const row = await getLink(pool, userId);
+  if (!row || row.state !== "active") throw new PortalError("not-linked");
+  const session = unseal(row.session_data);
+  if (!session) throw new PortalError("expired");
+  const who = await fetchStudent(session);
+  if (!who.photo) throw new PortalError("no-photo");
+  let r;
+  try { r = await fetch(who.photo, { redirect: "error", signal: AbortSignal.timeout(10000) }); } catch { throw new PortalError("no-photo"); }
+  const type = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type)) throw new PortalError("no-photo");
+  const bytes = Buffer.from(await r.arrayBuffer());
+  if (!bytes.length || bytes.length > 3 * 1024 * 1024) throw new PortalError("no-photo");
+  return { photo: "data:" + type + ";base64," + bytes.toString("base64") };
 }
 
 /* "DBMS: 2 present · Java: 1 absent → 79.7%" — from the counts alone. */
@@ -603,7 +754,7 @@ export async function syncUser(userId, { background = false } = {}) {
     Date.now() - new Date(iso(row.grades_checked_at)).getTime() > GRADES_EVERY_H * 3600000;
   let got;
   try {
-    got = await pull(session, { grades: gradesDue });
+    got = await pull(session, { grades: gradesDue, student: !row.student || !background });
   } catch (err) {
     const code = err instanceof PortalError ? err.code : "unexpected";
     if (code === "expired") {
@@ -651,16 +802,19 @@ export async function syncUser(userId, { background = false } = {}) {
     : { map, changes: [], created: [], names: {} };
   const days = got.rolled ? [] : registerChanges(parseJSON(row.register, null), got.register, result.map, result.names);
   const results = newResults(parseJSON(row.grade_card, null), got.gradeCard);
+  /* A new semester's subject list replaces the old one outright. */
+  const student = got.rolled ? got.student : mergeStudent(parseJSON(row.student, null), got.student);
+  result.map = await applyStudent(userId, student, result.map, mapped);
 
   await pool.query(
     `UPDATE portal_links SET session_data = ?, snapshot = ?, subject_map = ?, mapped = ?,
        session_name = COALESCE(?, session_name), register = ${got.rolled ? "?" : "COALESCE(?, register)"},
        grade_card = COALESCE(?, grade_card), grades_checked_at = ${got.gradeCard ? "NOW(3)" : "grades_checked_at"},
-       last_sync_at = NOW(3), last_ok_at = NOW(3), last_error = NULL, next_sync_at = NOW(3) + INTERVAL ? MINUTE
+       student = ?, last_sync_at = NOW(3), last_ok_at = NOW(3), last_error = NULL, next_sync_at = NOW(3) + INTERVAL ? MINUTE
      WHERE user_id = ?`,
     [seal(got.session), JSON.stringify(got.subjects), JSON.stringify(result.map), mapped, got.sessionName,
       got.register ? JSON.stringify(got.register) : null, got.gradeCard ? JSON.stringify(got.gradeCard) : null,
-      minutesToNextSync(), userId]);
+      student ? JSON.stringify(student) : null, minutesToNextSync(), userId]);
 
   if (result.changes.length || result.created.length) {
     const body = [days.length ? describeDays(days, result.changes) : describeChanges(result.changes),

@@ -529,3 +529,55 @@ a.logo:focus-visible {
 }
 
 .select:focus { outline: none; border-color: var(--color-brand); box-shadow: var(--focus-ring); }
+
+/* ---- Your photo (AvatarPicker) ---- */
+.photo-pick { display: flex; align-items: center; gap: var(--space-16); flex-wrap: wrap; }
+.photo-pick__current { width: 88px; flex: none; }
+.photo-pick__current img { object-fit: cover; }
+.photo-pick__empty {
+  display: grid; place-items: center; flex: none; width: 80px; height: 80px; border-radius: 50%;
+  border: 2px dashed var(--color-border-strong); color: var(--color-text-muted);
+}
+.photo-pick__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); flex: 1; min-width: 200px; }
+.photo-pick__note { flex-basis: 100%; margin: 0; font-size: 0.8125rem; color: var(--color-text-muted); }
+.avatar-art--photo { border-radius: 50%; object-fit: cover; }
+
+/* ---- My info: the student from Chalkpad (components/MyInfo.jsx) ----
+   Shared by Settings and onboarding, so it lives here. */
+.myinfo-facts {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-12) var(--space-16); margin: 0;
+}
+.myinfo-facts div { min-width: 0; }
+.myinfo-facts dt { font-size: 0.75rem; font-weight: var(--weight-semibold); letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text-muted); }
+.myinfo-facts dd { margin: 2px 0 0; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+
+.myinfo-class {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); flex-wrap: wrap;
+  padding: var(--space-12) var(--space-16); border-radius: var(--radius-lg); background: var(--color-surface-sunken);
+}
+.myinfo-class > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.myinfo-class__label { font-size: 0.75rem; font-weight: var(--weight-semibold); letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text-muted); }
+
+.myinfo-subjects { border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
+.myinfo-subjects__head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-8); flex-wrap: wrap;
+  padding: var(--space-12) var(--space-16); background: var(--color-surface-sunken); font-size: var(--text-small);
+}
+.myinfo-subjects__head span { color: var(--color-text-muted); }
+.myinfo-subjects ul { list-style: none; margin: 0; padding: 0; }
+.myinfo-subjects li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-12);
+  padding: 10px var(--space-16); border-top: 1px solid var(--color-border); font-size: 0.875rem;
+}
+.myinfo-subjects__name { display: flex; flex-direction: column; min-width: 0; font-weight: var(--weight-medium); }
+.myinfo-subjects__name small { font-size: 0.75rem; color: var(--color-text-muted); font-weight: 400; }
+.myinfo-subjects__credits { font-variant-numeric: tabular-nums; font-weight: var(--weight-semibold); }
+.myinfo-subjects__note { font-size: 0.75rem; color: var(--color-text-muted); text-align: right; min-width: 90px; }
+.myinfo-subjects__note.is-synced { color: var(--status-low-text); }
+@media (max-width: 520px) {
+  .myinfo-subjects li { grid-template-columns: minmax(0, 1fr) auto; }
+  .myinfo-subjects__note { grid-column: 1 / -1; text-align: left; margin-top: -6px; }
+}
+
+.ob-chalkpad { display: flex; flex-direction: column; gap: var(--space-16); }
+.ob-chalkpad__note { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); }

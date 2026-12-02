@@ -29,6 +29,9 @@ export function InitialsArt({ colorId, size = 80, initials }) {
 /* Whatever is stored on the profile, drawn — falling back to initials on
    the default colour when nothing valid is chosen. */
 export function AvatarArt({ avatar, size, initials }) {
+  if (avatar && avatar.type === "photo" && avatar.src) {
+    return <img className="avatar-art avatar-art--photo" src={avatar.src} width={size} height={size} alt="" decoding="async" />;
+  }
   if (avatar && avatar.type === "illustration" && ILLUSTRATION_BY_ID[avatar.id]) {
     return <IllustrationArt id={avatar.id} size={size} label={ILLUSTRATION_BY_ID[avatar.id].label} />;
   }

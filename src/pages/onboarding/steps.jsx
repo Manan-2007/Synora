@@ -1,6 +1,8 @@
 import AvatarPicker from "../../components/AvatarPicker.jsx";
 import ClassField from "../../components/ClassField.jsx";
 import { AvatarArt } from "../../components/AvatarArt.jsx";
+import { useStudent, StudentFacts, StudentSubjects } from "../../components/MyInfo.jsx";
+import { store } from "../../lib/storage.js";
 
 const PROGRAMS = [
   "B.E CSE AIML", "B.E CSE", "B.E CSE (Data Science)", "B.E ECE",
@@ -26,8 +28,10 @@ function StepHead({ title, sub, headingRef }) {
 export function AvatarStep({ draft, update, person, headingRef }) {
   return (
     <>
-      <StepHead headingRef={headingRef} title="Choose your avatar"
-        sub="It shows up in your sidebar and on your dashboard. Pick an illustration, or use your initials." />
+      <StepHead headingRef={headingRef} title={person.rollNo ? "Add a profile photo" : "Choose your avatar"}
+        sub={person.rollNo
+          ? "It shows up in your sidebar and on your dashboard. Upload one, use your Chalkpad photo, or pick an illustration."
+          : "It shows up in your sidebar and on your dashboard. Pick an illustration, or use your initials."} />
       <AvatarPicker className="ob-fieldset" name="avatar-choice" artSize={72}
         value={draft.avatar} initials={person.initials}
         note="Taken from your first and last name — change your name in Settings and this follows it."
@@ -69,6 +73,37 @@ export function AcademicStep({ draft, update, headingRef }) {
         <ClassField id="ob-class" value={draft.className} program={draft.program} semester={draft.semester}
           onChange={(className) => update({ className })} />
       </div>
+    </>
+  );
+}
+
+/* ---- 2b. For a Chalkpad account: who they are, from Chalkpad ----
+   Nothing to type: program, semester and subjects (with credits) come
+   from Chalkpad and keep themselves up to date. */
+
+export function ChalkpadStep({ headingRef }) {
+  const { loaded, link, student } = useStudent();
+  return (
+    <>
+      <StepHead headingRef={headingRef} title="This is you, from Chalkpad"
+        sub="No forms to fill in: your course, semester and subjects come straight from Chalkpad, and update themselves when the next semester starts." />
+      {!loaded ? (
+        <p className="ob-empty">Reading your details…</p>
+      ) : (
+        <div className="ob-chalkpad">
+          <StudentFacts student={student} />
+          {student ? <StudentSubjects student={student} /> : (
+            <p className="ob-empty">
+              {link && link.state === "active"
+                ? "Chalkpad hasn't sent your subject list yet. It fills in on the next sync, so carry on."
+                : "Your details fill in once Chalkpad is connected (Settings → College portal)."}
+            </p>
+          )}
+          <p className="ob-chalkpad__note">
+            Your class on the college timetable is asked the first time you import it, once a semester.
+          </p>
+        </div>
+      )}
     </>
   );
 }
@@ -137,8 +172,10 @@ function SubjectRow({ subject: s, n, onChange, onRemove }) {
 
 /* ---- 4. Attendance goal ---- */
 
-export function AttendanceStep({ draft, update, headingRef }) {
-  const tracked = draft.subjects.filter((s) => s.name && s.trackAttendance).length;
+export function AttendanceStep({ draft, update, person, headingRef }) {
+  const tracked = person.rollNo
+    ? store.subjects.all().filter((s) => s.trackAttendance !== false).length
+    : draft.subjects.filter((s) => s.name && s.trackAttendance).length;
   return (
     <>
       <StepHead headingRef={headingRef} title="What's your target attendance?"
@@ -150,8 +187,8 @@ export function AttendanceStep({ draft, update, headingRef }) {
           value={draft.targetAttendance} onChange={(e) => update({ targetAttendance: Number(e.target.value) })} />
         <div className="ob-target__scale" aria-hidden="true"><span>50%</span><span>75%</span><span>100%</span></div>
         <p className="ob-target__note">
-          {"Most colleges require 75%. This applies to the " + tracked + " subject" + (tracked === 1 ? "" : "s") +
-            " you're recording attendance for."}
+          {"Most colleges require 75%. Synora warns you before any of your " + tracked + " subject" + (tracked === 1 ? "" : "s") +
+            " slips under it" + (person.rollNo ? ", using Chalkpad's own numbers." : ".")}
         </p>
       </div>
     </>
@@ -203,12 +240,16 @@ export function AppearanceStep({ draft, onTheme, headingRef }) {
 /* ---- 6. Review ---- */
 
 export function FinishStep({ draft, person, headingRef }) {
-  const kept = draft.subjects.filter((s) => s.name);
+  const kept = person.rollNo
+    ? store.subjects.all().map((s) => ({ ...s, trackAttendance: s.trackAttendance !== false }))
+    : draft.subjects.filter((s) => s.name);
+  const program = person.rollNo ? person.program : draft.program;
+  const semester = person.rollNo ? person.semester : draft.semester;
   const totalCredits = kept.reduce((n, s) => n + (Number(s.credits) || 0), 0);
   const tracked = kept.filter((s) => s.trackAttendance).length;
   const rows = [
-    ["Program", draft.program],
-    ["Semester", "Semester " + draft.semester],
+    ["Program", program || "—"],
+    ["Semester", semester ? "Semester " + semester : "—"],
     ["Subjects", kept.length + " · " + totalCredits + " credits"],
     ["Attendance", tracked + " of " + kept.length + " tracked · target " + draft.targetAttendance + "%"],
     ["Appearance", draft.appearance === "dark" ? "Dark" : "Light"],
@@ -217,7 +258,9 @@ export function FinishStep({ draft, person, headingRef }) {
   return (
     <>
       <StepHead headingRef={headingRef} title="Ready when you are"
-        sub="Here's your workspace. Everything below can be changed later in Settings." />
+        sub={person.rollNo
+          ? "Here's your workspace. Your photo, target and look can be changed in Settings; the course and subjects follow Chalkpad."
+          : "Here's your workspace. Everything below can be changed later in Settings."} />
       <div className="ob-summary">
         <div className="ob-summary__who">
           <span className="ob-summary__art"><AvatarArt avatar={draft.avatar} size={64} initials={person.initials} /></span>

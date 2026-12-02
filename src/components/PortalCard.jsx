@@ -35,7 +35,7 @@ export function toastSyncResult(r) {
     return undefined;
   }
   if (r.changes && r.changes.length) return toast.success("Attendance updated", describePortalChanges(r.changes));
-  return toast("Already up to date", "Chalkpad has nothing new since the last check.");
+  return toast.info("Already up to date", "Chalkpad has nothing new since the last check.");
 }
 
 /* Which of your subjects each portal subject is. Opens after connecting,
@@ -182,7 +182,7 @@ export default function PortalCard() {
     });
     if (!ok) return;
     const r = await disconnectPortal();
-    if (r.ok) toast("Chalkpad disconnected", "Attendance is back to hand-kept counts.");
+    if (r.ok) toast.info("Chalkpad disconnected", "Attendance is back to hand-kept counts.");
     else toast.error("Couldn't disconnect", portalMessage(r));
   }
 
@@ -338,7 +338,7 @@ export function ReconnectDialog() {
 
   function finished(r) {
     close();
-    if (r.needsMap) toast("Chalkpad reconnected", "Match your subjects in Settings → College portal.");
+    if (r.needsMap) toast.info("Chalkpad reconnected", "Match your subjects in Settings → College portal.");
     else toast.success("Chalkpad reconnected", "Attendance is updating again.");
   }
 

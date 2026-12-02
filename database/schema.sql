@@ -56,10 +56,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS profiles (
   user_id           INT UNSIGNED NOT NULL,
   avatar_type       ENUM('illustration', 'initials') NULL,
-  avatar_id         VARCHAR(40)  NULL,           -- e.g. 'avatar-03' or a colour name like 'sage'
+  avatar_id         VARCHAR(40)  NULL,           -- e.g. 'avatar-03' or a colour name like 'sage'; 'photo' with avatar_photo
+  avatar_photo      MEDIUMTEXT   NULL,           -- an uploaded photo as a data: URL (256 px JPEG)
   program           VARCHAR(120) NOT NULL DEFAULT '',
   semester          VARCHAR(20)  NOT NULL DEFAULT '',
   class_name        VARCHAR(40)  NOT NULL DEFAULT '',   -- e.g. 'CSE-AIML 3G3', as on the college timetable
+  class_sem         VARCHAR(20)  NOT NULL DEFAULT '',   -- the semester that class is for (asked again next semester)
   target_attendance TINYINT UNSIGNED NOT NULL DEFAULT 75,
   appearance        ENUM('light', 'dark') NOT NULL DEFAULT 'light',
   time_format       ENUM('auto', '12h', '24h') NOT NULL DEFAULT 'auto',   -- how times are shown
@@ -333,6 +335,7 @@ CREATE TABLE IF NOT EXISTS portal_links (
   register     JSON         NULL,
   grade_card   JSON         NULL,
   grades_checked_at DATETIME(3) NULL,
+  student      JSON         NULL,   -- Chalkpad's course line, semester and subject list (no personal details)
   linked_at    DATETIME(3)  NULL,
   last_sync_at DATETIME(3)  NULL,
   last_ok_at   DATETIME(3)  NULL,

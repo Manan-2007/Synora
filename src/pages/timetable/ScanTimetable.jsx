@@ -12,7 +12,9 @@ import { session } from "../../lib/storage.js";
 import { weekFor, subjectBase } from "../../lib/ascTimetable.js";
 import { bestSubject, norm } from "../../lib/subjectMatch.js";
 import { portalState } from "../../lib/portal.js";
-import { learnClasses, sameClass } from "../../lib/classes.js";
+import { learnClasses, sameClass, currentClass, likelyClasses } from "../../lib/classes.js";
+import ClassField from "../../components/ClassField.jsx";
+import usePortal from "../../hooks/usePortal.js";
 
 /* =========================================================
    This week's timetable, from the college PDF or a photo.
@@ -20,12 +22,14 @@ import { learnClasses, sameClass } from "../../lib/classes.js";
    The college's class-wise PDF (aSc Timetables, one page per
    class) is read right here in the browser, exactly:
      1. pick the PDF (on a phone: from Files, WhatsApp, Mail…)
-     2. it opens on your class's page (profile.className, asked at
-        setup); without one, pick it once and it's kept as your class
+     2. it opens on your class's page (profile.className); the first
+        time each semester you pick it, best guesses first (Chalkpad's
+        group, program and semester), and it's kept for that semester
      3. labs fold into their subject ("SDE Lab" is SDE: one
         attendance for both), back-to-back slots join up
    Anything else (a photo, a screenshot, another PDF) goes to the
-   API, which reads it with an AI model (Gemini or Claude).
+   API, which reads it with an AI model (Gemini or Claude), told
+   which class to read: asked here, kept for the semester too.
 
    Either way everything is shown for checking: untick, fix a
    time, pick the right subject, then replace the timetable or add
@@ -37,7 +41,6 @@ const NEW = "__new__";
 
 /* Remembered per account on this device: which subject each timetable
    name turned out to be. (The class itself lives in the profile.) */
-const oldClassKey = () => "synora-tt-class:" + (session.username() || "");
 const aliasKey = () => "synora-tt-alias:" + (session.username() || "");
 const readStore = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const writeStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ } };
@@ -81,7 +84,12 @@ function ScanDialog() {
   const input = useRef(null);
   const [stage, setStage] = useState("pick");      // pick | reading | class | review
   const [pages, setPages] = useState([]);          // the college PDF's classes
-  const [className, setClassName] = useState(() => profile.get().className || readStore(oldClassKey(), ""));
+  const me = profile.get();
+  const portal = usePortal();
+  const student = (portal.link || {}).student || null;
+  const semester = String(me.semester || (student && student.semester) || "");
+  const group = student ? student.group : "";
+  const [className, setClassName] = useState(() => currentClass(me));
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
@@ -110,11 +118,12 @@ function ScanDialog() {
           /* Your class is in it: straight to your week. */
           const mine = found.find((p) => sameClass(p.name, className));
           if (mine) { showWeek(mine); return; }
-          /* Not set yet (or not in this PDF): guess the class whose subjects
-             are most like yours (it narrows to your year and branch; you
-             pick the group once). */
+          /* Not picked yet this semester (or not in this PDF): the best guess
+             from Chalkpad's group, else the class whose subjects are most
+             like yours. You confirm it once. */
+          const likely = likelyClasses(me.program, semester, group, found.map((p) => p.name));
           const fit = (p) => new Set(weekFor(p).filter((c) => !c.skip && matchSubject(c.subject, subjects) !== NEW).map((c) => c.subject)).size;
-          setClassName(found.reduce((best, p) => (fit(p) > fit(best) ? p : best), found[0]).name);
+          setClassName(likely[0] || found.reduce((best, p) => (fit(p) > fit(best) ? p : best), found[0]).name);
           setStage("class");
           return;
         }
@@ -129,14 +138,19 @@ function ScanDialog() {
     setPreview(ready.type.startsWith("image/") ? URL.createObjectURL(ready) : null);
   }
 
-  /* The class picked on the "Your class" step becomes the profile's. */
+  /* The class picked on the "Your class" step is kept for this semester. */
+  function keepClass(name) {
+    const now = profile.get();
+    if (sameClass(currentClass(now), name)) return;
+    profile.save({ className: name, classSem: semester });
+    toast.info("Saved " + name + " as your class" + (semester ? " for semester " + semester : ""),
+      "Next week's timetable opens on it straight away. Change it in Settings → My info.");
+  }
+
   function pickClass() {
     const page = pages.find((p) => p.name === className);
     if (!page) return;
-    if (!sameClass(profile.get().className, page.name)) {
-      profile.save({ className: page.name });
-      toast("Saved " + page.name + " as your class", "Next week's PDF opens on it straight away. Change it in Settings.");
-    }
+    keepClass(page.name);
     showWeek(page);
   }
 
@@ -155,11 +169,13 @@ function ScanDialog() {
   async function read() {
     const token = api.token();
     if (!token) { setError("Scanning needs your account to be connected to the database. Check the status pill at the top."); return; }
+    const cls = String(className || "").trim().replace(/\s+/g, " ");
+    if (cls) keepClass(cls);
     setStage("reading");
     setError("");
     try {
       const q = new URLSearchParams({ type: file.type || "image/jpeg", subjects: subjects.map((s) => s.name).join("\n"),
-        class: profile.get().className || "" });
+        class: cls });
       const res = await fetch("/api/timetable/scan?" + q, {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/octet-stream" },
@@ -207,16 +223,26 @@ function ScanDialog() {
 
   if (stage === "class") {
     const page = pages.find((p) => p.name === className) || pages[0];
+    const likelyPages = likelyClasses(me.program, semester, group, pages.map((p) => p.name)).slice(0, 4);
     const week = weekFor(page);
     const days = [...new Set(week.map((c) => c.day))];
     return (
       <>
         <div className="modal__body scan stack" style={{ gap: 14 }}>
           <p className="text-small" style={{ margin: 0 }}>
-            {"This is the college's timetable for " + pages.length + (pages.length === 1 ? " class" : " classes") + ". Which one is yours? Synora remembers it for next week."}
+            {"This is the college's timetable for " + pages.length + (pages.length === 1 ? " class" : " classes") +
+              ". Which one is yours? Synora remembers it" + (semester ? " for semester " + semester + " and asks again next semester." : ".")}
           </p>
+          {likelyPages.length > 0 && (
+            <div className="class-picks" role="group" aria-label="Most likely your class">
+              {likelyPages.map((n) => (
+                <button key={n} type="button" className={"class-pick" + (n === page.name ? " is-on" : "")} aria-pressed={n === page.name}
+                  onClick={() => setClassName(n)}>{n}</button>
+              ))}
+            </div>
+          )}
           <label className="field" style={{ margin: 0 }}>
-            <span className="field__label">Your class</span>
+            <span className="field__label">{likelyPages.length ? "Or any class in the PDF" : "Your class"}</span>
             <select className="select" value={page.name} onChange={(e) => setClassName(e.target.value)}>
               {pages.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
             </select>
@@ -313,6 +339,13 @@ function ScanDialog() {
             : file ? <span className="scan__file"><Icon name="file" size={28} />{file.name}</span>
             : <><Icon name="file" size={28} /><strong>Choose the PDF or a photo</strong><span>The college's class-wise PDF is read on this device; photos up to 3.5 MB</span></>}
         </button>
+        {file && stage !== "reading" && (
+          <div style={{ marginTop: 16 }}>
+            <ClassField id="scan-class" value={className} program={me.program} semester={semester} group={group}
+              onChange={setClassName} label="Which class is this timetable for?"
+              hint={"Synora reads that class's classes from the picture" + (semester ? " and remembers it for semester " + semester + "." : ".")} />
+          </div>
+        )}
         {stage === "reading" && <p className="scan__reading" role="status"><span className="scan__spin" />{file || !pages ? "Reading your timetable… this can take up to half a minute." : "Reading the PDF…"}</p>}
         {error && <p className="att__error" role="alert">{error}</p>}
       </div>

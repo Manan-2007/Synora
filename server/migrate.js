@@ -35,6 +35,11 @@ const COLUMNS = [
   ["users", "roll_no", "VARCHAR(20) NULL AFTER email"],
   ["users", "portal_key_hash", "CHAR(60) NULL AFTER password_hash"],
   ["profiles", "class_name", "VARCHAR(40) NOT NULL DEFAULT '' AFTER semester"],
+  /* Open to every stream: the class is kept per semester, a photo can be
+     the avatar, and Chalkpad's own details about the student are kept. */
+  ["profiles", "class_sem", "VARCHAR(20) NOT NULL DEFAULT '' AFTER class_name"],
+  ["profiles", "avatar_photo", "MEDIUMTEXT NULL AFTER avatar_id"],
+  ["portal_links", "student", "JSON NULL AFTER grades_checked_at"],
 ];
 
 /* Indexes added after the first release: [table, index, clause]. (TiDB
@@ -126,6 +131,7 @@ const TABLES = [
      register     JSON         NULL,
      grade_card   JSON         NULL,
      grades_checked_at DATETIME(3) NULL,
+     student      JSON         NULL,
      linked_at    DATETIME(3)  NULL,
      last_sync_at DATETIME(3)  NULL,
      last_ok_at   DATETIME(3)  NULL,

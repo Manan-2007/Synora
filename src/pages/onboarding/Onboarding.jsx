@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import LogoArt from "../../components/LogoArt.jsx";
-import { AvatarStep, AcademicStep, SubjectsStep, AttendanceStep, AppearanceStep, FinishStep } from "./steps.jsx";
+import { AvatarStep, AcademicStep, ChalkpadStep, SubjectsStep, AttendanceStep, AppearanceStep, FinishStep } from "./steps.jsx";
 import { loadDraft, saveDraft, clearDraft, blankSubject, tidy, checkAcademic, checkSubjects, persistAnswers } from "./draft.js";
 import usePageStyles from "../../hooks/usePageStyles.js";
 import useBodyClass from "../../hooks/useBodyClass.js";
@@ -15,16 +15,28 @@ import onboardingCss from "../../styles/onboarding.css?inline";
    Personalize Synora — between "account created" and the
    dashboard, and entirely optional: offered, never forced.
 
-     Avatar → Academic → Subjects → Attendance goal
-            → Appearance → Finish
+     Signed in with Chalkpad (every real account):
+       Photo → You (from Chalkpad) → Attendance goal
+             → Appearance → Finish
+     Anything else (the demo account):
+       Avatar → Academic → Subjects → Attendance goal
+              → Appearance → Finish
 
-   One question per step on purpose: the same six fields in
-   one long form read as paperwork. It writes the profile
-   (avatar, program, semester, target, appearance, onboarded)
-   and the canonical subject list — nothing else.
+   Chalkpad already knows the program, semester and subjects
+   (server/portal.js applyStudent), so those are shown, not
+   asked. One question per step on purpose: the same fields in
+   one long form read as paperwork.
    ========================================================= */
 
-const STEPS = [
+const CHALKPAD_STEPS = [
+  { id: "avatar",     label: "Photo",      skippable: true },
+  { id: "chalkpad",   label: "You" },
+  { id: "attendance", label: "Attendance" },
+  { id: "appearance", label: "Appearance" },
+  { id: "finish",     label: "Finish" },
+];
+
+const MANUAL_STEPS = [
   { id: "avatar",     label: "Profile",    skippable: true },
   { id: "academic",   label: "Academic",   check: checkAcademic },
   { id: "subjects",   label: "Subjects",   check: checkSubjects },
@@ -32,7 +44,6 @@ const STEPS = [
   { id: "appearance", label: "Appearance" },
   { id: "finish",     label: "Finish" },
 ];
-const LAST = STEPS.length - 1;
 const DASHBOARD = "/dashboard";
 
 export default function Onboarding() {
@@ -49,6 +60,9 @@ export default function Onboarding() {
 function OnboardingWizard() {
   const navigate = useNavigate();
   const [person] = useState(() => profile.get());
+  const chalkpad = !!person.rollNo;
+  const STEPS = chalkpad ? CHALKPAD_STEPS : MANUAL_STEPS;
+  const LAST = STEPS.length - 1;
   const [draft, setDraft] = useState(() => loadDraft(person));
   const [index, setIndex] = useState(() => clamp(Number(draft.step) || 0, 0, LAST));
   const [error, setError] = useState(null);
@@ -89,7 +103,7 @@ function OnboardingWizard() {
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
 
   function finish(d) {
-    persistAnswers(d, true);
+    persistAnswers(d, true, chalkpad);
     clearDraft();
     setFinished(true);
   }
@@ -128,7 +142,7 @@ function OnboardingWizard() {
      lands on the same step, and the dashboard offers the way back in. */
   function exitEarly() {
     const d = tidy(draft);
-    persistAnswers(d, false);
+    persistAnswers(d, false, chalkpad);
     saveDraft({ ...d, step: index });
     navigate(DASHBOARD);
   }
@@ -196,6 +210,7 @@ function OnboardingWizard() {
           <section className="ob-card" aria-live="polite" ref={panelRef} onKeyDown={onPanelKeyDown}>
             {step.id === "avatar" && <AvatarStep {...stepProps} />}
             {step.id === "academic" && <AcademicStep {...stepProps} />}
+            {step.id === "chalkpad" && <ChalkpadStep {...stepProps} />}
             {step.id === "subjects" && (
               <SubjectsStep {...stepProps} onSubjectChange={changeSubject} onAdd={addSubject} onRemove={removeSubject} />
             )}

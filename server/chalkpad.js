@@ -178,19 +178,42 @@ function profilePart(u) {
   return { name: String(u.name || u.profileName || "").trim().slice(0, 120), course: String(u.profileDesig || "").trim().slice(0, 120) };
 }
 
-const DEGREES = { BE: "B.E.", BTECH: "B.Tech", MTECH: "M.Tech", BCA: "BCA", MCA: "MCA", BBA: "BBA", MBA: "MBA", BSC: "B.Sc", MSC: "M.Sc", BA: "B.A.", BPHARM: "B.Pharm" };
+const DEGREES = {
+  BE: "B.E.", BTECH: "B.Tech", ME: "M.E.", MTECH: "M.Tech", BCA: "BCA", MCA: "MCA", BBA: "BBA", MBA: "MBA",
+  BSC: "B.Sc", MSC: "M.Sc", BA: "B.A.", MA: "M.A.", BCOM: "B.Com", MCOM: "M.Com", BPHARM: "B.Pharm", MPHARM: "M.Pharm",
+  DPHARM: "D.Pharm", PHARMD: "Pharm.D", BARCH: "B.Arch", BDES: "B.Des", MDES: "M.Des", BPT: "BPT", MPT: "MPT",
+  BHM: "BHM", BHMCT: "BHMCT", LLB: "LLB", LLM: "LLM", BALLB: "BA LLB", BBALLB: "BBA LLB", PHD: "Ph.D",
+};
 const capitalise = (w) => (w.length <= 2 && !/[aeiou]/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase());
+
+/* The course line, whatever the stream. Chalkpad writes it as
+   batch-degree-branch-N SEM, with the branch optional and sometimes in
+   several parts:
+     "(2025-BE-CSE-AI&ML-3 SEM-3 SEM)"   login reply (profileDesig)
+     "2025-BE-CSE-AI&ML-3 SEM 3 SEM"     getUserDetails (stuClassName)
+     "2024-BBA-5 SEM", "2023-B.Pharm-7 SEM-7 SEM", "2024-BA-JMC-3 SEM"
+   → { batch: "2025", degree: "B.E.", branch: "CSE-AI&ML", semester: "3",
+       program: "B.E. CSE-AI&ML" }; fields Chalkpad left out are "". */
+export function parseCourse(line) {
+  const s = String(line || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+  const out = { batch: "", degree: "", branch: "", semester: "", program: "" };
+  if (!s) return out;
+  const sem = /(\d{1,2})\s*SEM\b/i.exec(s);
+  const parts = (sem ? s.slice(0, sem.index) : s).split("-").map((x) => x.trim()).filter(Boolean);
+  if (parts.length && /^\d{4}$/.test(parts[0])) out.batch = parts.shift();
+  const degree = parts.shift() || "";
+  out.degree = DEGREES[degree.replace(/[.\s&]/g, "").toUpperCase()] || degree;
+  out.branch = parts.join("-").toUpperCase();
+  out.semester = sem ? String(Number(sem[1])) : "";
+  out.program = [out.degree, out.branch].filter(Boolean).join(" ");
+  return out;
+}
 
 /* → { firstName, lastName, program: "B.E. CSE-AI&ML", semester: "3", branch: "CSE-AI&ML", batch: "2025" } */
 export function describeStudent(profile) {
   const words = String((profile && profile.name) || "").split(/\s+/).filter(Boolean).map(capitalise);
-  const out = { firstName: words[0] || "", lastName: words.slice(1).join(" "), program: "", semester: "", branch: "", batch: "" };
-  const m = /^\(?\s*(\d{4})\s*-\s*([A-Za-z.]+)\s*-\s*(.+?)\s*-\s*(\d{1,2})\s*SEM/i.exec(String((profile && profile.course) || ""));
-  if (m) {
-    const degree = DEGREES[m[2].replace(/\./g, "").toUpperCase()] || m[2].toUpperCase();
-    Object.assign(out, { batch: m[1], branch: m[3].toUpperCase(), semester: String(Number(m[4])), program: degree + " " + m[3].toUpperCase() });
-  }
-  return out;
+  const c = parseCourse(profile && profile.course);
+  return { firstName: words[0] || "", lastName: words.slice(1).join(" "), program: c.program, semester: c.semester, branch: c.branch, batch: c.batch };
 }
 
 /* A reply that means "sign in again": {"status":"error","code":"403",
@@ -280,6 +303,86 @@ export async function fetchGradeCard(session) {
   if (isExpiredReply(r)) throw new PortalError("expired");
   const content = r.json && typeof r.json.content === "string" ? r.json.content : "";
   return parseGradeCard(content);
+}
+
+/* ---- Who the student is ----
+   getUserDetails answers with the whole admission record: parents,
+   addresses, phone numbers, date of birth. Synora takes the roll number,
+   name, course line and photo link and drops the rest right here, so
+   nothing else is ever kept or logged. → { rollNo, name, course, photo } */
+export async function fetchStudent(session) {
+  let expired = 0;
+  for (const token of session.tokens) {
+    const r = await post(`${session.base}/mobilev2/getUserDetails`, {
+      userId: session.userId, sessionId: session.sessionId, roleId: session.roleId, apiKey: session.apiKey || "",
+      securityToken: token, deviceIdUUID: session.deviceUUID,
+    }, { ...session.cookies });
+    if (isExpiredReply(r)) { expired++; continue; }
+    const j = r.json;
+    const row = Array.isArray(j) ? j[0] : j && Array.isArray(j.data) ? j.data[0] : null;
+    if (!row || typeof row !== "object") throw new PortalError("unexpected", "No student details.");
+    return studentPart(row);
+  }
+  throw new PortalError(expired ? "expired" : "unexpected");
+}
+
+export function studentPart(row) {
+  const roll = String(row.rollNo || row.regNo || "").trim();
+  const photo = String(row.photo || "").trim();
+  return {
+    rollNo: /^[A-Za-z0-9]{4,20}$/.test(roll) ? roll : "",
+    name: String(row.firstName || "").replace(/\s+/g, " ").trim().slice(0, 120),
+    course: String(row.stuClassName || "").replace(/\s+/g, " ").trim().slice(0, 120),
+    photo: isPhotoUrl(photo) ? photo : "",
+  };
+}
+
+/* Student photos sit in the college's public S3 bucket. Only such a link
+   is ever fetched (server/app.js, /api/portal/photo). */
+export function isPhotoUrl(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && /(^|\.)amazonaws\.com$/i.test(url.hostname) && /\.(jpe?g|png|webp)$/i.test(url.pathname);
+  } catch { return false; }
+}
+
+/* This semester's subjects as the college registered them (commonPage 80,
+   "Subject(s) Details (3 SEM)"): name, code, type, group and credits —
+   every subject, including ones with no attendance yet.
+   → { semester: "3", subjects: [{ code, name, type, group, credits, optional }] } */
+export async function fetchSubjectDetails(session, sessionId) {
+  const r = await commonPage(session, 80, session.tokens[0], sessionId, { ...session.cookies });
+  if (isExpiredReply(r)) throw new PortalError("expired");
+  const content = r.json && typeof r.json.content === "string" ? r.json.content : "";
+  const out = parseSubjectDetails(content);
+  if (!out.subjects.length && !out.semester) throw new PortalError("unexpected", "The subject list changed shape.");
+  return out;
+}
+
+export function parseSubjectDetails(html) {
+  const text = String(html);
+  const head = /Subject\(s\)\s*Details\s*\(\s*(\d{1,2})\s*SEM/i.exec(plain(text));
+  const subjects = [];
+  for (const box of text.split(/class\s*=\s*["'][^"']*\bui-subject-wrap\b/i).slice(1)) {
+    const field = (label) => {
+      const m = new RegExp("<b>\\s*" + label + "\\s*:?\\s*</b>([\\s\\S]*?)</div>", "i").exec(box);
+      return m ? plain(m[1]) : "";
+    };
+    const codeField = field("Subject Code");
+    const code = (codeField.match(/[A-Z0-9]{4,20}/i) || [""])[0].toUpperCase();
+    const name = field("Subject Name").slice(0, 100);
+    if (!CODE_RE.test(code) || !name) continue;
+    const credits = Number(field("Credits"));
+    const blank = (v) => (/^-*$/.test(v) ? "" : v);
+    subjects.push({
+      code, name,
+      type: blank(field("Subject Type")).slice(0, 30),
+      group: blank(field("Group")).slice(0, 40),
+      credits: Number.isFinite(credits) && credits > 0 && credits <= 30 ? credits : null,
+      optional: /optional/i.test(codeField),
+    });
+  }
+  return { semester: head ? String(Number(head[1])) : "", subjects };
 }
 
 /* ---- Parsing commonPage 28 ----

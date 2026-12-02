@@ -68,8 +68,20 @@ export function tidy(draft) {
 
 /* Write whatever has been answered so far: the profile fields and the
    canonical subject list. `complete` decides whether this also marks
-   setup as finished. The theme is remembered for the next page. */
-export function persistAnswers(d, complete) {
+   setup as finished. The theme is remembered for the next page.
+   A Chalkpad account's program, semester and subjects are Chalkpad's:
+   only the photo, target and appearance are written. */
+export function persistAnswers(d, complete, chalkpad = false) {
+  if (chalkpad) {
+    profile.save({
+      avatar: d.avatar,
+      targetAttendance: d.targetAttendance,
+      appearance: d.appearance,
+      onboarded: complete ? true : profile.get().onboarded,
+    });
+    saveThemePreference(d.appearance);
+    return;
+  }
   profile.save({
     avatar: d.avatar,
     program: d.program,

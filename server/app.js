@@ -39,6 +39,7 @@
      POST /api/portal/sync         read the portal now → { ok, changes, days, … } or { error }
      GET  /api/portal/register     every class this semester, for the calendar
      GET  /api/portal/grades       the grade card, for the CGPA import
+     POST /api/portal/photo        the Chalkpad photo as a data: URL, for the avatar
      POST /api/portal/disconnect   forget the link
      GET  /api/admin/stats         sync health and Chalkpad session lifetimes (SYNORA_ADMINS only)
 
@@ -582,6 +583,7 @@ const PORTAL_ERRORS = {
   /* 422, never 401: a 401 from this API means "signed out of Synora". */
   invalid: 400, "wrong-credentials": 422, "password-expired": 422, "wrong-otp": 422, "otp-expired": 410,
   "not-linked": 409, expired: 409, "roll-taken": 409, "too-many-tries": 429, "portal-down": 502, unexpected: 502,
+  "no-photo": 404,
 };
 const portalRoute = (fn) => handle(async (req, res) => {
   if (isDemo(req.username)) return res.status(403).json({ error: "demo-read-only" });
@@ -628,6 +630,8 @@ app.post("/api/portal/sync", requireAuth, portalRoute(async (req) => {
 }));
 app.get("/api/portal/register", requireAuth, portalRoute((req) => portal.register(req.userId)));
 app.get("/api/portal/grades", requireAuth, portalRoute((req) => portal.grades(req.userId)));
+/* The student's Chalkpad photo, for their avatar (read when asked, never kept). */
+app.post("/api/portal/photo", requireAuth, portalRoute((req) => portal.photo(req.userId)));
 app.post("/api/portal/disconnect", requireAuth, handle(async (req, res) => {
   await portal.disconnect(req.userId);
   res.status(204).end();

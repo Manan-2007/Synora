@@ -109,6 +109,7 @@ export const api = {
   portalSync: (token) => request("POST", "/portal/sync", {}, token),
   portalDisconnect: (token) => request("POST", "/portal/disconnect", {}, token),
   portalRegister: (token) => request("GET", "/portal/register", undefined, token),
+  portalPhoto: (token) => request("POST", "/portal/photo", {}, token),
   portalGrades: (token) => request("GET", "/portal/grades", undefined, token),
   adminStats: (token) => request("GET", "/admin/stats", undefined, token),
 

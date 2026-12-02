@@ -234,6 +234,9 @@ async function deleteRows(conn, userId, spec, ids) {
 
 /* ---- Single-row collections ---- */
 
+const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+const PHOTO_MAX = 400000;   // characters: a 256 px JPEG is about 20 000
+
 async function saveProfile(conn, userId, p) {
   if (!p || typeof p !== "object") return;
   /* Name and email live on the account row. */
@@ -249,18 +252,33 @@ async function saveProfile(conn, userId, p) {
   let avatar = p.avatar;
   if (typeof avatar === "string") avatar = { type: "illustration", id: avatar };   // older shape
   const avatarType = avatar && ["illustration", "initials"].includes(avatar.type) ? avatar.type : null;
+  /* A photo: a small data: URL the browser made (lib/photo.js). */
+  const photo = avatar && avatar.type === "photo" && PHOTO_RE.test(String(avatar.src || "")) && avatar.src.length <= PHOTO_MAX
+    ? avatar.src : null;
+
+  /* For a student linked to Chalkpad, the program and semester are
+     Chalkpad's (server/portal.js applyStudent), whatever a browser that
+     hasn't caught up yet still holds. */
+  let program = p.program, semester = p.semester;
+  const [[link]] = await conn.query("SELECT student FROM portal_links WHERE user_id = ? AND student IS NOT NULL", [userId]);
+  const student = link && (typeof link.student === "string" ? JSON.parse(link.student) : link.student);
+  if (student && student.program) program = student.program;
+  if (student && student.semester) semester = student.semester;
 
   await conn.query(
     `REPLACE INTO profiles
-       (user_id, avatar_type, avatar_id, program, semester, class_name, target_attendance, appearance, time_format, onboarded)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, avatar_type, avatar_id, avatar_photo, program, semester, class_name, class_sem,
+        target_attendance, appearance, time_format, onboarded)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
       avatarType,
-      avatarType ? str(avatar.id, 40) : null,
-      str(p.program, 120),
-      str(p.semester, 20),
+      avatarType ? str(avatar.id, 40) : photo ? "photo" : null,
+      photo,
+      str(program, 120),
+      str(semester, 20),
       str(p.className, 40),
+      str(p.className ? p.classSem : "", 20),
       Math.min(100, int(p.targetAttendance) || 75),
       p.appearance === "dark" ? "dark" : "light",
       ["12h", "24h"].includes(p.timeFormat) ? p.timeFormat : "auto",
@@ -339,10 +357,14 @@ export async function loadCollections(conn, userId) {
     lastName: user.last_name,
     username: user.username,
     email: user.email,
-    avatar: p && p.avatar_type ? { type: p.avatar_type, id: p.avatar_id } : null,
+    avatar: p && p.avatar_type ? { type: p.avatar_type, id: p.avatar_id }
+      : p && p.avatar_id === "photo" && p.avatar_photo ? { type: "photo", src: p.avatar_photo } : null,
     program: p ? p.program : "",
     semester: p ? p.semester : "",
     className: (p && p.class_name) || "",
+    /* The semester the class was picked for; a class saved before this
+       was kept counts as this semester's. */
+    classSem: p && p.class_name ? p.class_sem || p.semester : "",
     /* Read-only: set by signing in with the roll number (server/rollAuth.js). */
     rollNo: user.roll_no || "",
     targetAttendance: p ? p.target_attendance : 75,

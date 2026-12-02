@@ -1,8 +1,9 @@
 /* =========================================================
    Classes ("CSE-AIML 3G3"): the name printed at the top of each
    page of the college's weekly timetable PDF. A student's class
-   lives in their profile (profile.className), asked once at
-   setup, so an imported PDF goes straight to their page.
+   lives in their profile (profile.className, with classSem, the
+   semester it was picked for), asked the first time they import a
+   timetable each semester, so later PDFs open on their page.
 
    KNOWN lists the classes in the PDFs seen so far; every PDF read
    on this device adds its own (another department's, next
@@ -41,18 +42,36 @@ export function learnClasses(names) {
   if (fresh.length) writeJSON(SEEN_KEY, [...list, ...fresh].slice(-300));
 }
 
-/* The classes most likely to be the student's: same branch (from the
-   program, "B.E. CSE-AI&ML" → CSE-AIML) and semester ("3" → 3G1…).
-   Empty when nothing narrows it down. */
-export function likelyClasses(program, semester) {
-  const all = allClasses();
+/* The class the student picked, while it still counts: classes change
+   every semester, so one picked for semester 3 is asked again in 4. */
+export function currentClass(p) {
+  if (!p || !p.className) return "";
+  return !p.semester || !p.classSem || String(p.classSem) === String(p.semester) ? p.className : "";
+}
+
+/* The classes most likely to be the student's, best first, from what
+   Chalkpad says: the group ("25AIML-G3" → AIML, G3), the branch in the
+   program ("B.E. CSE-AI&ML" → CSE-AIML) and the semester ("3" → 3G…).
+   Works for any department's names, as long as they share some of those
+   words. Empty when nothing narrows it down. `among` limits it to the
+   classes of one PDF. */
+export function likelyClasses(program, semester, group, among) {
+  const all = among || allClasses();
   const prog = classKey(String(program || "").replace(/&/g, ""));
   const sem = String(semester || "").trim();
-  const branchOf = (n) => classKey(n.split(/\s+/)[0]);   // "CSE-AIML 3G3" → "cseaiml"
-  const groupOf = (n) => n.split(/\s+/).slice(1).join(" ");   // → "3G3"
-  return all.filter((n) => {
-    const b = branchOf(n);
-    if (!prog || !b || !prog.includes(b)) return false;
-    return !sem || groupOf(n).startsWith(sem);
+  const parts = String(group || "").replace(/^\d+/, "").split(/[^A-Za-z0-9]+/).map(classKey).filter((x) => x.length >= 2);
+  const scored = all.map((n) => {
+    const key = classKey(n);
+    const branch = classKey(n.split(/\s+/)[0]);            // "CSE-AIML 3G3" → "cseaiml"
+    const rest = n.split(/\s+/).slice(1).join(" ");         // → "3G3"
+    let score = 0;
+    for (const part of parts) {
+      if (key.includes(part)) score += 2;
+      if (sem && key.endsWith(classKey(sem + part))) score += 3;
+    }
+    if (prog && branch && prog.includes(branch)) score += 2;
+    if (sem && rest.startsWith(sem) && score > 0) score += 1;
+    return { n, score };
   });
+  return scored.filter((x) => x.score >= 3).sort((a, b) => b.score - a.score).map((x) => x.n);
 }

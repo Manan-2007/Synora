@@ -338,6 +338,10 @@ function normaliseAvatar(value) {
   if (value.type === "initials" || value.type === "illustration") {
     return { type: value.type, id: String(value.id || "") };
   }
+  /* A photo: a small square JPEG as a data: URL (lib/photo.js). */
+  if (value.type === "photo" && /^data:image\/(jpeg|png|webp);base64,/.test(String(value.src || ""))) {
+    return { type: "photo", src: value.src };
+  }
   return null;
 }
 
@@ -370,6 +374,7 @@ export const profile = {
       program: p.program || "",
       semester: p.semester || "",
       className: p.className || "",          // e.g. "CSE-AIML 3G3" (lib/classes.js)
+      classSem: p.className ? String(p.classSem || p.semester || "") : "",   // the semester it was picked for
       rollNo: p.rollNo || account.rollNo || "",   // set by signing in with a roll number
       targetAttendance: Number(p.targetAttendance) || 75,
       appearance: p.appearance || "light",

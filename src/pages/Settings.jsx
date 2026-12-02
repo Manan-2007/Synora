@@ -23,6 +23,7 @@ import { nextColor, subjectVar } from "../lib/colors.js";
 import EmptyArt from "../components/EmptyArt.jsx";
 import PortalCard from "../components/PortalCard.jsx";
 import ClassField from "../components/ClassField.jsx";
+import MyInfoCard from "../components/MyInfo.jsx";
 import AdminCard from "../components/AdminCard.jsx";
 
 /* =========================================================
@@ -402,14 +403,19 @@ export default function Settings() {
     if (email && !EMAIL_RE.test(email)) { setProfileError("That doesn't look like an email address."); return; }
 
     const target = parseInt(form.targetAttendance, 10);
+    const className = form.className.trim().replace(/\s+/g, " ");
     profile.save({
       firstName: first,
       lastName: form.lastName.trim(),
       email,
-      program: form.program.trim(),
-      semester: form.semester,
-      className: form.className.trim().replace(/\s+/g, " "),
       targetAttendance: isNaN(target) ? 75 : clamp(target, 0, 100),
+      /* A Chalkpad account's course is Chalkpad's (My info). */
+      ...(rollAccount ? {} : {
+        program: form.program.trim(),
+        semester: form.semester,
+        className,
+        classSem: className ? form.semester : "",
+      }),
     });
     refresh();
     toast.success("Profile saved", "Refreshing your workspace…");
@@ -417,7 +423,7 @@ export default function Settings() {
   }
 
   function openAvatarDialog() {
-    modal.open({ title: "Choose your avatar", content: <AvatarDialog /> });
+    modal.open({ title: rollAccount ? "Your photo" : "Choose your avatar", content: <AvatarDialog /> });
   }
 
   function openSubjectForm(subject) {
@@ -469,7 +475,7 @@ export default function Settings() {
                 </div>
                 <button type="button" className="btn btn--ghost btn--sm" style={{ marginLeft: "auto" }}
                   onClick={openAvatarDialog}>
-                  Change avatar
+                  {rollAccount ? "Change photo" : "Change avatar"}
                 </button>
               </div>
 
@@ -493,20 +499,24 @@ export default function Settings() {
                   <TextField label="Email" id="s-email" type="email" placeholder="you@example.com"
                     value={form.email} onChange={setField("email")} maxLength={254} />
                 </div>
-                <div className="form-grid">
-                  <TextField label="Program" id="s-program" placeholder="e.g. B.E CSE AIML"
-                    value={form.program} onChange={setField("program")} />
-                  <label className="field" style={{ margin: 0 }}>
-                    <span className="field__label">Semester</span>
-                    <select className="select" id="s-sem" value={form.semester}
-                      onChange={(e) => setField("semester")(e.target.value)}>
-                      <option value="">Not set</option>
-                      {SEMESTERS.map((label, i) => <option key={label} value={String(i + 1)}>{label}</option>)}
-                    </select>
-                  </label>
-                </div>
-                <ClassField id="s-class" value={form.className} program={form.program} semester={form.semester}
-                  onChange={setField("className")} />
+                {!rollAccount && (
+                  <>
+                    <div className="form-grid">
+                      <TextField label="Program" id="s-program" placeholder="e.g. B.E CSE AIML"
+                        value={form.program} onChange={setField("program")} />
+                      <label className="field" style={{ margin: 0 }}>
+                        <span className="field__label">Semester</span>
+                        <select className="select" id="s-sem" value={form.semester}
+                          onChange={(e) => setField("semester")(e.target.value)}>
+                          <option value="">Not set</option>
+                          {SEMESTERS.map((label, i) => <option key={label} value={String(i + 1)}>{label}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <ClassField id="s-class" value={form.className} program={form.program} semester={form.semester}
+                      onChange={setField("className")} />
+                  </>
+                )}
                 <div className="form-grid">
                   <label className="field" style={{ margin: 0 }}>
                     <span className="field__label">Target attendance %</span>
@@ -520,6 +530,9 @@ export default function Settings() {
               </form>
             </div>
           </div>
+
+          {/* ---- My info (from Chalkpad) ---- */}
+          <MyInfoCard />
 
           {/* ---- Subjects ---- */}
           <div className="card">
