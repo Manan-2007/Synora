@@ -12,6 +12,9 @@ import { hourLabel, clockTime } from "../../lib/time.js";
 import EmptyArt from "../../components/EmptyArt.jsx";
 import { exportCalendar } from "../../lib/ics.js";
 import { useScanTimetable } from "./ScanTimetable.jsx";
+import usePortal from "../../hooks/usePortal.js";
+import { autoFillTimetable, isAutoTimetable } from "../../lib/schedule.js";
+import { refresh } from "../../lib/engine.js";
 
 /* A weekly class schedule. Desktop shows a 7-day grid; on small screens
    the CSS stacks each day into its own card. */
@@ -206,6 +209,46 @@ export default function Timetable() {
   }, [params, setParams, openScan]);
   const today = todayName();
   const hasSubjects = store.subjects.all().length > 0;
+  const portal = usePortal();
+  const link = portal.link;
+  const chalkpad = !!(link && link.state === "active" && link.mapped && link.hasRegister);
+  const auto = list.length > 0 && isAutoTimetable(list);
+  const modal = useModal();
+  const [filling, setFilling] = useState(false);
+
+  /* "Use Chalkpad's timetable": replace the student's own with the one
+     learned from their attendance (lib/schedule.js). */
+  async function fillFromChalkpad() {
+    if (list.length && !auto) {
+      const ok = await modal.confirm({
+        title: "Use Chalkpad's timetable?",
+        message: "Your current timetable is replaced by the classes Chalkpad's attendance shows you actually have each weekday. From then on it updates itself after every sync.",
+        confirmLabel: "Replace it",
+      });
+      if (!ok) return;
+    }
+    setFilling(true);
+    const written = await autoFillTimetable(link, { force: true });
+    setFilling(false);
+    if (written) { refresh(); toast.success("Timetable filled from Chalkpad", written.length + " classes a week. It updates itself after every sync."); }
+    else toast.error("Couldn't fill it just now", "Chalkpad's attendance isn't here yet. Try after the next sync.");
+  }
+
+  const chalkpadNote = chalkpad && (
+    <div className="tt-source">
+      <Icon name={auto ? "cloudCheck" : "sparkle"} size={16} />
+      <span>
+        {auto
+          ? "Filled from your Chalkpad attendance: the classes you actually have each weekday, kept up to date after every sync. Edit a class or import a timetable and it becomes yours."
+          : "Synora can fill and keep this up to date from your Chalkpad attendance: no imports needed."}
+      </span>
+      {!auto && (
+        <button type="button" className="btn btn--ghost btn--sm" onClick={fillFromChalkpad} disabled={filling}>
+          {filling ? "Filling…" : "Use Chalkpad's timetable"}
+        </button>
+      )}
+    </div>
+  );
 
   let content;
   if (!hasSubjects) {
@@ -296,6 +339,7 @@ export default function Timetable() {
           </button>
         </div>
       </div>
+      {chalkpadNote}
       <div>{content}</div>
     </>
   );

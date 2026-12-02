@@ -18,6 +18,8 @@
 import { api } from "./api.js";
 import { deriveKey } from "./auth.js";
 import { refresh as reloadFromServer } from "./sync.js";
+import { autoFillTimetable } from "./schedule.js";
+import { refresh } from "./engine.js";
 
 let state = { loaded: false, online: false, ready: false, link: null, admin: false };
 const listeners = new Set();
@@ -60,7 +62,12 @@ export async function loadPortal() {
   if (!token) { set({ online: false, ready: false, link: null }); return state; }
   try {
     const res = await api.portalStatus(token);
-    if (res.ok && res.body) set({ online: true, ready: !!res.body.ready, link: res.body.link || null, admin: !!res.body.admin });
+    if (res.ok && res.body) {
+      set({ online: true, ready: !!res.body.ready, link: res.body.link || null, admin: !!res.body.admin });
+      /* Keep the timetable filled from the register (lib/schedule.js),
+         unless the student keeps their own. Never holds this up. */
+      autoFillTimetable(state.link).then((written) => { if (written) refresh(); }).catch(() => {});
+    }
     else set({ online: res.status !== 401, ready: false, link: null });
   } catch {
     set({ online: false });

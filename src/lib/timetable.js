@@ -5,6 +5,15 @@
 import { store } from "./storage.js";
 import { refresh } from "./engine.js";
 import { formatRange } from "./time.js";
+import { uid } from "./util.js";
+import { AUTO_PREFIX, isAutoTimetable } from "./schedule.js";
+
+/* A timetable Synora filled from Chalkpad becomes the student's own the
+   moment they change it, so the next sync doesn't undo their edit. */
+function owned(list) {
+  if (!list.length || !isAutoTimetable(list)) return list;
+  return list.map((c) => ({ ...c, id: uid("cls") }));
+}
 
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -22,7 +31,13 @@ export function getClass(id) {
 }
 
 export function saveClass(entry) {
-  const list = allClasses();
+  const before = allClasses();
+  const auto = before.length > 0 && isAutoTimetable(before);
+  const list = owned(before);
+  if (auto && String(entry.id).startsWith(AUTO_PREFIX)) {
+    const i = before.findIndex((c) => c.id === entry.id);
+    entry = { ...entry, id: i >= 0 ? list[i].id : uid("cls") };
+  }
   const idx = list.findIndex((c) => c.id === entry.id);
   if (idx >= 0) list[idx] = entry; else list.push(entry);
   store.set("timetable", list);
@@ -30,7 +45,9 @@ export function saveClass(entry) {
 }
 
 export function removeClass(id) {
-  store.set("timetable", allClasses().filter((c) => c.id !== id));
+  const before = allClasses();
+  const list = owned(before);
+  store.set("timetable", list.filter((c, i) => before[i].id !== id));
   refresh();
 }
 

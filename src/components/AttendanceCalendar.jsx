@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import Icon from "./Icon.jsx";
 import { useModalClose } from "./modal/ModalProvider.jsx";
-import { api } from "../lib/api.js";
+import { loadRegister, inferSchedule } from "../lib/schedule.js";
 import { store } from "../lib/storage.js";
 import { countsFor, attendanceTarget, classHours } from "../lib/attendance.js";
 import { portalState } from "../lib/portal.js";
@@ -18,10 +18,11 @@ import { portalState } from "../lib/portal.js";
    clear, and the bar underneath shows where the percentage
    lands, with or without DL / ML counting as present.
 
-   Class days come from the Synora timetable (the college's
-   weekly PDF), which is exact. Without one, from the register:
-   the weekdays this subject was held on in at least two of the
-   last four weeks — a guess, and the view says so.
+   Class days are learned from the register itself (lib/
+   schedule.js): the usual number of classes on each weekday
+   across the whole semester, so they follow the real timetable
+   rather than Chalkpad's timetable page. A subject with no
+   register yet falls back to Synora's timetable.
    ========================================================= */
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -33,40 +34,8 @@ const AHEAD_MONTHS = 4;
 const pad = (n) => String(n).padStart(2, "0");
 const iso = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const dayLabel = (s) => parse(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-
-/* One request per sync: the register only changes when the server syncs. */
-let cache = { key: null, data: null };
-export async function loadRegister() {
-  const key = (portalState().link || {}).lastOkAt || "none";
-  if (cache.key === key && cache.data) return cache.data;
-  const res = await api.portalRegister(api.token());
-  if (!res.ok || !res.body) throw new Error("register " + res.status);
-  cache = { key, data: res.body };
-  return res.body;
-}
-
-/* weekday (0 = Sunday) → classes that day, from the register: a weekday
-   counts when the subject was held on it in at least two of the last four
-   weeks (makeup Saturdays and one-off swaps don't), with its usual count. */
-export function weeklyPattern(entries, allEntries) {
-  if (!allEntries.length) return {};
-  const last = allEntries.reduce((m, e) => (e[0] > m ? e[0] : m), "");
-  const from = iso(addDays(parse(last), -27));
-  const perDate = {};
-  for (const [d] of entries) if (d >= from) perDate[d] = (perDate[d] || 0) + 1;
-  const byDay = {};
-  for (const [d, n] of Object.entries(perDate)) (byDay[parse(d).getDay()] ||= []).push(n);
-  const pattern = {};
-  for (const [wd, counts] of Object.entries(byDay)) {
-    if (counts.length < 2) continue;
-    const sorted = [...counts].sort((a, b) => a - b);
-    pattern[wd] = sorted[Math.floor(sorted.length / 2)];
-  }
-  return pattern;
-}
 
 /* From Synora's timetable: weekday → classes (one per hour, as Chalkpad
    counts a two-hour lab as two). */
@@ -106,13 +75,12 @@ export default function AttendanceCalendar({ subjectId, code }) {
 
   useEffect(() => {
     let live = true;
-    loadRegister().then((d) => { if (live) setData(d); }).catch(() => { if (live) setFailed(true); });
+    loadRegister((portalState().link || {}).lastOkAt).then((d) => { if (live) setData(d); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, []);
 
   const register = data && data.register;
   const entries = useMemo(() => (register && code && register[code]) || [], [register, code]);
-  const all = useMemo(() => (register ? Object.values(register).flat() : []), [register]);
   const byDate = useMemo(() => {
     const map = {};
     for (const [d, period, mark] of entries) (map[d] ||= []).push({ period, mark });
@@ -120,9 +88,13 @@ export default function AttendanceCalendar({ subjectId, code }) {
     return map;
   }, [entries]);
 
+  /* Class days: learned from the register; the timetable only when the
+     register has nothing for this subject yet. */
+  const learned = useMemo(() => (register && code ? inferSchedule(register, todayIso)[code] : null), [register, code, todayIso]);
   const fromTimetable = useMemo(() => timetablePattern(subjectId), [subjectId]);
   const hasTimetable = Object.keys(fromTimetable).length > 0;
-  const pattern = useMemo(() => (hasTimetable ? fromTimetable : weeklyPattern(entries, all)), [hasTimetable, fromTimetable, entries, all]);
+  const source = learned ? (learned.ended ? "ended" : "register") : hasTimetable ? "timetable" : "none";
+  const pattern = learned ? learned.days : fromTimetable;
 
   return (
     <>
@@ -132,7 +104,7 @@ export default function AttendanceCalendar({ subjectId, code }) {
         ) : !data && !failed ? (
           <p className="text-small muted" style={{ margin: 0 }}>Reading your classes…</p>
         ) : (
-          <Planner subjectId={subjectId} entries={entries} byDate={byDate} pattern={pattern} hasTimetable={hasTimetable}
+          <Planner subjectId={subjectId} entries={entries} byDate={byDate} pattern={pattern} source={source}
             todayIso={todayIso} onImport={() => { close(); navigate("/timetable?scan=1"); }} />
         )}
       </div>
@@ -150,7 +122,7 @@ function dayTone(marks) {
   return "present";
 }
 
-function Planner({ subjectId, entries, byDate, pattern, hasTimetable, todayIso, onImport }) {
+function Planner({ subjectId, entries, byDate, pattern, source, todayIso, onImport }) {
   const today = parse(todayIso);
   const counts = countsFor(subjectId);
   const goal = attendanceTarget();
@@ -238,6 +210,12 @@ function Planner({ subjectId, entries, byDate, pattern, hasTimetable, todayIso, 
             <Icon name="chevronRight" size={18} />
           </button>
         </div>
+        <div className="apl-howto" aria-label="How to plan">
+          <span className="apl-howto__lead">Tap a class day</span>
+          <span><i className="apl-howto__tile is-go" />once: attend</span>
+          <span><i className="apl-howto__tile is-skip" />twice: bunk</span>
+          <span><i className="apl-howto__tile" />three times: clear</span>
+        </div>
         <div className="apl-grid" role="grid" aria-label={MONTHS[view.m] + " " + view.y}>
           {DOW.map((d) => <span key={d} className="apl-dow">{d.slice(0, 1)}</span>)}
           {monthCells(view.y, view.m).map((d, i) => {
@@ -313,15 +291,12 @@ function Planner({ subjectId, entries, byDate, pattern, hasTimetable, todayIso, 
         <p className="apl-sim__verdict">{verdict}</p>
       </div>
 
-      {!hasTimetable && (
-        <p className="apl-source">
-          {Object.keys(pattern).length
-            ? "Class days are guessed from your last four weeks on Chalkpad. "
-            : "No recent classes on Chalkpad to guess class days from. "}
-          <button type="button" className="link-btn" onClick={onImport}>Import this week's timetable</button>
-          {" for the exact days."}
-        </p>
-      )}
+      <p className="apl-source">
+        {source === "register" ? "Class days are learned from your attendance on Chalkpad: the usual classes on each weekday this semester."
+          : source === "ended" ? "This subject's classes have ended: nothing left to plan."
+            : source === "timetable" ? "Class days come from your timetable until Chalkpad has attendance for this subject."
+              : <>No classes on Chalkpad yet to learn the days from. <button type="button" className="link-btn" onClick={onImport}>Import your timetable</button> to plan now.</>}
+      </p>
     </div>
   );
 }

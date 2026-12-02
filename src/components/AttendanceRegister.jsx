@@ -3,7 +3,7 @@ import { useModalClose } from "./modal/ModalProvider.jsx";
 import { store } from "../lib/storage.js";
 import { portalState } from "../lib/portal.js";
 import { subjectVar } from "../lib/colors.js";
-import { loadRegister } from "./AttendanceCalendar.jsx";
+import { loadRegister } from "../lib/schedule.js";
 
 /* =========================================================
    The attendance register, every subject at once.
@@ -53,7 +53,7 @@ export default function AttendanceRegister() {
 
   useEffect(() => {
     let live = true;
-    loadRegister().then((d) => { if (live) setData(d); }).catch(() => { if (live) setFailed(true); });
+    loadRegister((portalState().link || {}).lastOkAt).then((d) => { if (live) setData(d); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, []);
 

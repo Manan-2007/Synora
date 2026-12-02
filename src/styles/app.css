@@ -3139,3 +3139,15 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .fb-mood__label { display: none; }
   .fb-mood { padding: 10px 0; }
 }
+.apl-howto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 10px; padding: 8px 10px; border-radius: 12px; background: var(--color-surface-sunken); font-size: 0.75rem; color: var(--color-text-muted); }
+.apl-howto span { display: inline-flex; align-items: center; gap: 6px; }
+.apl-howto__lead { font-weight: var(--weight-semibold); color: var(--color-text); }
+.apl-howto__tile { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--color-border-strong); background: var(--color-surface); }
+.apl-howto__tile.is-go { border-style: dashed; border-color: var(--status-low); background: color-mix(in srgb, var(--status-low) 22%, transparent); }
+.apl-howto__tile.is-skip { border-style: dashed; border-color: var(--status-high); background: color-mix(in srgb, var(--status-high) 22%, transparent); }
+.tt-source {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 16px;
+  border-radius: 16px; background: var(--color-surface-sunken); font-size: var(--text-small); color: var(--color-text-muted);
+}
+.tt-source > svg { flex: none; color: var(--color-brand); }
+.tt-source > span { flex: 1 1 260px; min-width: 0; }
