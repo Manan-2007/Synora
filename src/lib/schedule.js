@@ -11,7 +11,9 @@
         classes that day (0 when it had none)
      3. the weekday's usual count is the most common one, and
         its periods the most common set on such days
-     4. a subject with no class in the 20 days before the
+     4. a weekday college meets on in under 40% of weeks (makeup
+        Saturdays) isn't a class day
+     5. a subject with no class in the 20 days before the
         newest marked day has ended: nothing ahead
 
    Periods are the college's hours: period n runs from
@@ -30,6 +32,7 @@ const iso = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.g
 const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const ENDED_AFTER_DAYS = 20;
+const REGULAR_SHARE = 0.4;
 export const AUTO_PREFIX = "cls-auto-";
 
 /* One request per sync: the register only changes when the server syncs. */
@@ -79,8 +82,12 @@ export function inferSchedule(register, todayIso = iso(new Date())) {
       if (periods) sets[wd].push([...periods].sort((a, b) => a - b));
     }
     const days = {}, periods = {};
+    /* A weekday college meets on only now and then (makeup Saturdays) isn't
+       part of the week: it needs college on 40% of the subject's weeks. */
+    const weeks = Math.max(1, (parse(newest) - parse(first)) / (7 * 864e5));
     if (!ended) {
       for (let wd = 0; wd < 7; wd++) {
+        if (counts[wd].length < REGULAR_SHARE * weeks) continue;
         const n = mode(counts[wd]);
         if (!n) continue;
         days[wd] = n;
