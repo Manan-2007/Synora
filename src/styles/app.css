@@ -3227,3 +3227,27 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .home-att__title { font-size: 1.05rem; }
   .home-class { grid-template-columns: 54px auto minmax(0, 1fr) auto; }
 }
+
+/* ---------- Calendar day dialog: the day's classes ---------- */
+.dayd-section { display: flex; flex-direction: column; gap: 8px; }
+.dayd-title { margin: 0; font-size: 0.75rem; font-weight: var(--weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted); }
+.dayc-note { margin: 0; }
+.dayc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dayc-row {
+  display: grid; grid-template-columns: minmax(0, auto) 1fr auto; align-items: center; gap: 4px 12px;
+  padding: 8px 10px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--subject) 8%, var(--color-surface));
+  border-left: 3px solid var(--subject);
+}
+.dayc-time { font-size: var(--text-small); color: var(--color-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dayc-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: var(--weight-semibold); font-size: var(--text-small); }
+.dayc-name small { font-weight: normal; color: var(--color-text-muted); }
+.dayc-mark { font-size: 0.75rem; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); white-space: nowrap; }
+.dayc-mark.is-p { color: var(--status-low-text); }
+.dayc-mark.is-a { color: var(--status-high-text); }
+.dayc-mark.is-dl, .dayc-mark.is-ml { color: var(--status-medium-text); }
+.dayc-mark.is-pending { color: var(--color-text-muted); }
+@media (max-width: 520px) {
+  .dayc-row { grid-template-columns: 1fr auto; }
+  .dayc-time { grid-column: 1 / -1; }
+}

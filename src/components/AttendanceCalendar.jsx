@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import Icon from "./Icon.jsx";
 import { useModalClose } from "./modal/ModalProvider.jsx";
-import { loadRegister, inferSchedule } from "../lib/schedule.js";
+import { loadRegister, inferSchedule, periodTimes } from "../lib/schedule.js";
+import { formatRange } from "../lib/time.js";
 import { store } from "../lib/storage.js";
 import { countsFor, attendanceTarget, classHours } from "../lib/attendance.js";
 import { portalState } from "../lib/portal.js";
@@ -253,7 +254,7 @@ function Planner({ subjectId, entries, byDate, pattern, source, todayIso, onImpo
           <p className="apl-detail">
             <strong>{dayLabel(picked)}</strong>
             {byDate[picked].map((m, i) => (
-              <span key={i} className={"apl-detail__mark is-" + m.mark.toLowerCase()}>{"Class " + m.period + ": " + MARK[m.mark]}</span>
+              <span key={i} className={"apl-detail__mark is-" + m.mark.toLowerCase()}>{formatRange(...periodTimes(m.period)) + ": " + MARK[m.mark]}</span>
             ))}
           </p>
         )}

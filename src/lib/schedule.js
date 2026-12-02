@@ -104,6 +104,9 @@ export function inferSchedule(register, todayIso = iso(new Date())) {
 
 const hhmm = (h) => pad(h) + ":00";
 
+/* Period n's hours as "HH:MM" strings: [start, end]. */
+export const periodTimes = (p) => [hhmm(8 + Number(p)), hhmm(9 + Number(p))];
+
 /* The learned week as timetable entries for Synora's timetable:
    one entry per run of back-to-back periods (lunch splits them). */
 export function timetableFromSchedule(schedule, map) {

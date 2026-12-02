@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Icon from "../components/Icon.jsx";
 import TaskRow from "../components/tasks/TaskRow.jsx";
+import DayClasses from "../components/DayClasses.jsx";
 import { useTaskForm } from "../components/tasks/TaskForm.jsx";
 import { useModal, useModalClose } from "../components/modal/ModalProvider.jsx";
 import useStore from "../hooks/useStore.js";
@@ -12,8 +13,9 @@ import { exportCalendar } from "../lib/ics.js";
 import { todayISO, formatDate, toISODate } from "../lib/util.js";
 
 /* Every task with a deadline, on its day — as a month grid, or as a week
-   that also shows that week's classes. Clicking a day lists what's due and
-   lets you add a task for that date. Chips take their subject's colour;
+   that also shows that week's classes. Clicking a day lists its classes
+   (what Chalkpad marked, or the timetable for days ahead), what's due,
+   and lets you add a task for that date. Chips take their subject's colour;
    a red dot marks critical and high-priority work. */
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
@@ -51,16 +53,23 @@ function DayDialog({ iso, onAddTask }) {
   const items = tasksByDate()[iso] || [];
   return (
     <>
-      <div className="modal__body">
-        {items.length ? (
-          <div className="tlist">
-            {items.map((t) => (
-              <TaskRow key={t.id} task={t} onToggle={(id) => { toggleComplete(id); close(); }} />
-            ))}
-          </div>
-        ) : (
-          <p className="muted">Nothing scheduled for this day.</p>
-        )}
+      <div className="modal__body stack" style={{ gap: 20 }}>
+        <section className="dayd-section" aria-label="Classes">
+          <h3 className="dayd-title">Classes</h3>
+          <DayClasses iso={iso} todayIso={todayISO()} />
+        </section>
+        <section className="dayd-section" aria-label="Due">
+          <h3 className="dayd-title">Due</h3>
+          {items.length ? (
+            <div className="tlist">
+              {items.map((t) => (
+                <TaskRow key={t.id} task={t} onToggle={(id) => { toggleComplete(id); close(); }} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-small muted dayc-note">Nothing due this day.</p>
+          )}
+        </section>
       </div>
       <div className="modal__footer">
         <button type="button" className="btn btn--ghost" onClick={close}>Close</button>
@@ -198,7 +207,7 @@ export default function Calendar() {
   return (
     <>
       <div className="page__header">
-        <p className="page__subtitle">Your deadlines on one timeline — click a day to see what's due.</p>
+        <p className="page__subtitle">Your classes and deadlines. Tap a day to see its classes and what's due.</p>
         <div className="page__actions">
           <button type="button" className="btn btn--ghost" onClick={() => exportCalendar({ tasks: true, classes: true })}
             title="Deadlines and weekly classes as an .ics file">
