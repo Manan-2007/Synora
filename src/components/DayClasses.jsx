@@ -98,7 +98,7 @@ export default function DayClasses({ iso, todayIso }) {
     return () => { live = false; };
   }, [synced, link && link.lastOkAt]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (synced && !data && !failed) return <p className="text-small muted dayc-note">Reading Chalkpad…</p>;
+  if (!portal.loaded || (synced && !data && !failed)) return <p className="text-small muted dayc-note">Reading Chalkpad…</p>;
 
   const names = Object.fromEntries(((link && link.subjects) || []).map((s) => [s.code, s.name]));
   const source = synced && data ? { register: data.register, map: data.map || link.map, names } : {};
