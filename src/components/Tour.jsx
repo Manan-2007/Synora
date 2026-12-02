@@ -32,13 +32,12 @@ function markDone() {
 
 const STEPS = [
   { title: "Welcome to Synora 👋", text: "A 30-second look around. Use the arrow keys, or tap Next." },
-  { target: ".dash-hero__top", title: "Your day at a glance", text: "The date, what's due, your streak and your level, all in one place." },
-  { target: ".dash-quick", title: "Quick actions", text: "Add a task or note, start a focus session, or jump to attendance, right from the dashboard." },
+  { target: ".home-att", title: "Your attendance, first", text: "Every subject, riskiest first, with how many classes you can still bunk. Tap one to plan ahead." },
+  { target: ".home-today", title: "Today's classes", text: "What's on today, and which ones are safe to skip." },
   { target: ".topbar-search", title: "Search everything", text: "Find any task, note, subject or page. On a keyboard, press ⌘K or Ctrl+K." },
-  { target: ".sidebar__nav", title: "Every page", text: "Tasks, calendar, timetable, notes, focus timer, CGPA and attendance live here." },
-  { target: ".tabbar", title: "Your most-used pages", text: "Home, tasks, calendar and focus are one tap away. More opens everything else." },
-  { target: ".pill--level", title: "Earn badges", text: "33 badges to unlock as you study. Each one adds XP and levels you up." },
-  { title: "You're all set", text: "Start with your timetable, or add today's first task. You can replay this tour from Settings." },
+  { target: ".sidebar__nav", title: "Every page", text: "Attendance, timetable, CGPA, tasks, notes and the focus timer live here." },
+  { target: ".tabbar", title: "One tap away", text: "Home, attendance, timetable and tasks. More opens everything else." },
+  { title: "You're all set", text: "Synora keeps your attendance and timetable up to date from Chalkpad. You can replay this tour from Settings." },
 ];
 
 function visible(el) {

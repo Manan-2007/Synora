@@ -1,16 +1,16 @@
 /* One list drives the sidebar and the topbar's page titles. */
 export const NAV = [
   { group: "", items: [
-    { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: "grid" },
+    { id: "dashboard", label: "Home", path: "/dashboard", icon: "grid" },
+    { id: "attendance", label: "Attendance", path: "/attendance", icon: "users" },
+    { id: "timetable", label: "Timetable", path: "/timetable", icon: "clock" },
+    { id: "cgpa", label: "CGPA", path: "/cgpa", icon: "chart" },
+  ] },
+  { group: "Study", items: [
     { id: "tasks", label: "Tasks", path: "/tasks", icon: "check" },
     { id: "calendar", label: "Calendar", path: "/calendar", icon: "calendar" },
-    { id: "timetable", label: "Timetable", path: "/timetable", icon: "clock" },
     { id: "notes", label: "Quick Notes", path: "/notes", icon: "note" },
     { id: "focus", label: "Focus", path: "/focus", icon: "timer" },
-  ] },
-  { group: "Academics", items: [
-    { id: "cgpa", label: "CGPA", path: "/cgpa", icon: "chart" },
-    { id: "attendance", label: "Attendance", path: "/attendance", icon: "users" },
     { id: "achievements", label: "Achievements", path: "/achievements", icon: "trophy" },
   ] },
   { group: "Account", items: [

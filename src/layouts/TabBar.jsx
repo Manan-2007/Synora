@@ -2,12 +2,14 @@ import { NavLink } from "react-router";
 import Icon from "../components/Icon.jsx";
 
 /* Phones: an iOS-style floating tab bar for the places used most, with
-   "More" opening the full sidebar. Hidden above 760px (styles/app.css). */
+   "More" opening the full sidebar (CGPA, calendar, notes, focus…).
+   Attendance comes first after Home: it's what students open Synora for.
+   Hidden above 760px (styles/app.css). */
 const TABS = [
   { to: "/dashboard", label: "Home", icon: "grid" },
+  { to: "/attendance", label: "Attendance", icon: "users" },
+  { to: "/timetable", label: "Timetable", icon: "clock" },
   { to: "/tasks", label: "Tasks", icon: "check" },
-  { to: "/calendar", label: "Calendar", icon: "calendar" },
-  { to: "/focus", label: "Focus", icon: "timer" },
 ];
 
 export default function TabBar({ onMore }) {

@@ -6,20 +6,37 @@ import TaskRow from "../components/tasks/TaskRow.jsx";
 import { useTaskForm } from "../components/tasks/TaskForm.jsx";
 import useStore from "../hooks/useStore.js";
 import { profile, store, session } from "../lib/storage.js";
-import { derive, streak, achievements } from "../lib/engine.js";
+import { derive } from "../lib/engine.js";
 import { allTasks, toggleComplete } from "../lib/tasks.js";
-import { daysUntil, relativeDay, parseISODate, clamp, plural, toISODate } from "../lib/util.js";
+import { daysUntil, clamp, toISODate } from "../lib/util.js";
 import { subjectVar } from "../lib/colors.js";
-import EmptyArt from "../components/EmptyArt.jsx";
 import { InstallBanner } from "../components/InstallGuide.jsx";
 import Tour from "../components/Tour.jsx";
 import { overall } from "../lib/semesters.js";
-import { classesToMark, markClass } from "../lib/attendance.js";
+import { classesToMark, markClass, analyse, classHours } from "../lib/attendance.js";
+import ProgressRing from "../components/ProgressRing.jsx";
+import AttendanceCalendar from "../components/AttendanceCalendar.jsx";
+import { useModal } from "../components/modal/ModalProvider.jsx";
+import usePortal from "../hooks/usePortal.js";
+import { ago } from "../lib/portal.js";
+import { isAutoTimetable } from "../lib/schedule.js";
 import { toast } from "../lib/toast.js";
 import { formatTime } from "../lib/time.js";
 
-/* The command centre: who am I, what's due today, what's overdue,
-   what's next, and how am I doing academically. */
+/* =========================================================
+   Home. Attendance first, because that's what students open
+   Synora for:
+
+     1. a short hello (name, date, course)
+     2. attendance: overall, then every subject riskiest first,
+        each with what it can afford ("can bunk 6" / "attend 3");
+        tap one for its calendar and planner
+     3. today's classes, each marked safe to skip or not
+     4. tasks due soon, only when there are some
+
+   Everything else (badges, focus, notes, the calendar) lives on
+   its own page, a tap away in the menu.
+   ========================================================= */
 
 /* Late night (midnight–5am) is still "evening", not morning. */
 /* After a class ends: did you go? One tap updates the attendance counts
@@ -45,7 +62,9 @@ function WeekCheck() {
   const [changed, setChanged] = useState(false);
   const day = now.getDay();
   const endOfWeek = day === 6 || day === 0 || (day === 5 && now.getHours() >= 12);
-  if (answered || !endOfWeek || !store.get("timetable").length) return null;
+  const list = store.get("timetable");
+  /* A timetable Synora keeps filled from Chalkpad needs no weekly check. */
+  if (answered || !endOfWeek || !list.length || isAutoTimetable(list)) return null;
 
   function remember() {
     try { localStorage.setItem(weekKey(), nextMonday(now)); } catch { /* storage blocked */ }
@@ -192,13 +211,6 @@ function greeting(now) {
   return "Good evening";
 }
 
-function heroSub(stats) {
-  if (stats.overdue > 0) return "You have " + stats.overdue + " overdue " + plural(stats.overdue, "task") + " to clear.";
-  if (stats.dueToday > 0) return stats.dueToday + " " + plural(stats.dueToday, "task") + " due today. You've got this.";
-  if (stats.pending > 0) return stats.pending + " " + plural(stats.pending, "task") + " on your plate. Nothing overdue.";
-  return "Your list is clear. A good time to plan ahead.";
-}
-
 /* Shown while the page opens, then faded out — as dashboard.html did. */
 function DashboardLoader() {
   const [phase, setPhase] = useState("shown");
@@ -224,339 +236,205 @@ function DashboardLoader() {
   );
 }
 
-/* A donut from weighted segments. Colours are CSS variables. */
-function Donut({ segments }) {
-  const total = segments.reduce((s, x) => s + x.value, 0);
-  const r = 52, cx = 66, cy = 66, C = 2 * Math.PI * r, sw = 16;
-  const pct = total ? Math.round((segments[0].value / total) * 100) : 0;
-  // Each arc starts where the previous segments end.
-  const starts = segments.map((_, i) => segments.slice(0, i).reduce((s, x) => s + x.value, 0));
+/* ---- Attendance: overall, then each subject, riskiest first ---- */
+
+const SAFE = "var(--status-low)", RISK = "var(--status-high)";
+
+/* What a subject can afford, in a few words. */
+function afford(a, ended) {
+  if (ended) return { text: "Classes ended", tone: "muted" };
+  if (!a.recorded) return { text: "No classes yet", tone: "muted" };
+  if (a.status === "danger") return { text: "Attend " + a.need + " in a row", tone: "risk" };
+  if (!a.canMiss) return { text: "Don't bunk the next one", tone: "warn" };
+  return { text: "Can bunk " + a.canMiss, tone: "safe" };
+}
+
+function AttendanceHome({ att, link, onOpen }) {
+  const p = profile.get();
+  const linked = !!(link && link.state === "active" && link.mapped);
+  /* Subjects Chalkpad stopped marking three weeks before the rest have ended. */
+  const marked = {};
+  for (const s of (link && link.subjects) || []) if (s.to && link.map && link.map[s.code]) marked[link.map[s.code]] = s.to;
+  const newest = Object.values(marked).reduce((m, d) => (d > m ? d : m), "");
+  const ended = (id) => !!(newest && marked[id] && (new Date(newest) - new Date(marked[id])) / 864e5 > 21);
+
+  const rows = att.subjects.map((r) => ({ r, a: analyse(r), ended: ended(r.subjectId) }));
+  const rank = ({ a, ended: e }) => (e ? 3 : !a.recorded ? 2 : a.status === "danger" ? 0 : 1);
+  rows.sort((x, y) => rank(x) - rank(y) || (rank(x) === 0 ? x.a.pct - y.a.pct : (x.a.canMiss ?? 0) - (y.a.canMiss ?? 0)));
+
+  const val = att.overall;
+  const below = val !== null && val < att.target;
+  const atRisk = rows.filter((x) => !x.ended && x.a.status === "danger").length;
+  const total = overall();
 
   return (
-    <div className="ring-wrap">
-      <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--color-surface-sunken)" strokeWidth={sw}></circle>
-        {segments.map((seg, i) => {
-          if (!seg.value || !total) return null;
-          const len = (seg.value / total) * C;
-          const rot = (starts[i] / total) * 360 - 90;
-          return (
-            <circle key={seg.label} cx={cx} cy={cy} r={r} fill="none" stroke={seg.color} strokeWidth={sw}
-              strokeDasharray={len + " " + (C - len)} transform={"rotate(" + rot + " " + cx + " " + cy + ")"}></circle>
-          );
-        })}
-      </svg>
-      <span className="ring-wrap__center">
-        <span className="ring-wrap__value">{pct + "%"}</span>
-        <span className="ring-wrap__label">done</span>
-      </span>
-    </div>
+    <section className="card home-att" aria-labelledby="home-att-title">
+      <div className="home-att__top">
+        <ProgressRing frac={val === null ? 0 : clamp(val / 100, 0, 1)} color={val === null ? undefined : below ? RISK : SAFE}
+          value={val === null ? "—" : val.toFixed(1) + "%"} label="attendance" />
+        <div className="home-att__sum">
+          <h2 id="home-att-title" className="home-att__title">
+            {val === null ? "No attendance yet" : atRisk ? atRisk + (atRisk === 1 ? " subject" : " subjects") + " below " + att.target + "%" : "All subjects above " + att.target + "%"}
+          </h2>
+          <p className="home-att__line">
+            {linked ? <><Icon name="cloudCheck" size={14} />{"From Chalkpad · updated " + (link.lastOkAt ? ago(link.lastOkAt) : "—")}</>
+              : val === null ? "Connect Chalkpad in Settings and it fills itself in." : "Target " + att.target + "%"}
+          </p>
+          {total.value !== null && (
+            <Link className="home-att__cgpa" to="/cgpa">CGPA <strong>{total.value.toFixed(2)}</strong><Icon name="chevronRight" size={14} /></Link>
+          )}
+        </div>
+      </div>
+
+      {rows.length > 0 ? (
+        <ul className="home-subjects">
+          {rows.map(({ r, a, ended: e }) => {
+            const f = afford(a, e);
+            const tone = e || !a.recorded ? "" : a.status === "danger" ? " is-risk" : " is-safe";
+            return (
+              <li key={r.subjectId}>
+                <button type="button" className="home-subject" style={subjectVar(r.color)} onClick={() => onOpen(r.subjectId)}
+                  aria-label={r.subject + ": " + (a.recorded ? a.pct.toFixed(1) + "%, " : "") + f.text + ". Open its calendar"}>
+                  <span className="home-subject__name">{r.subject}</span>
+                  <span className={"home-subject__pct" + tone}>{a.recorded ? a.pct.toFixed(1) + "%" : "—"}</span>
+                  <span className="home-subject__bar" aria-hidden="true">
+                    <span className={"home-subject__fill" + tone} style={{ width: clamp(a.pct, 0, 100) + "%" }} />
+                    <span className="home-subject__goal" style={{ left: att.target + "%" }} />
+                  </span>
+                  <span className={"home-subject__afford is-" + f.tone}>{f.text}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-small muted" style={{ margin: "16px 0 0" }}>
+          {p.rollNo ? "Your subjects arrive with the first sync from Chalkpad." : "Add your subjects in Settings to track attendance."}
+        </p>
+      )}
+      <Link className="home-att__all" to="/attendance">All attendance details<Icon name="chevronRight" size={16} /></Link>
+    </section>
   );
 }
 
-function MiniCalendar({ now }) {
-  const year = now.getFullYear(), month = now.getMonth();
-  const startDay = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const todayNum = now.getDate();
+/* ---- Today's classes, each marked safe to skip or not ---- */
 
-  // Days that have an open task deadline this month.
-  const marked = new Set();
-  allTasks().forEach((t) => {
-    if (!t.deadline || t.status === "completed") return;
-    const d = parseISODate(t.deadline);
-    if (d && d.getFullYear() === year && d.getMonth() === month) marked.add(d.getDate());
-  });
-
+function TodayClasses({ att, now }) {
+  const classes = derive.todaysClasses();
+  const bySubject = Object.fromEntries(att.subjects.map((r) => [r.subjectId, analyse(r)]));
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  const weekday = now.toLocaleDateString(undefined, { weekday: "long" });
   return (
-    <div className="mini-cal">
-      {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <span key={"dow" + i} className="mini-cal__dow">{d}</span>)}
-      {Array.from({ length: startDay }, (_, i) => <span key={"pad" + i}></span>)}
-      {Array.from({ length: daysInMonth }, (_, i) => {
-        const day = i + 1;
-        let cls = "mini-cal__day";
-        if (day === todayNum) cls += " mini-cal__day--today";
-        if (marked.has(day)) cls += " mini-cal__day--has";
-        return <span key={day} className={cls}>{day}</span>;
-      })}
-    </div>
+    <section className="card home-today" aria-labelledby="home-today-title">
+      <div className="card__header">
+        <span className="card__title" id="home-today-title">{"Today · " + weekday}</span>
+        <Link className="card__link" to="/timetable">Timetable</Link>
+      </div>
+      <div className="card__body">
+        {classes.length ? (
+          <ul className="home-classes">
+            {classes.map((c) => {
+              const a = bySubject[c.subjectId];
+              const hours = classHours({ startTime: c.start, endTime: c.end });
+              const done = c.end && c.end <= hhmm;
+              const ok = a && a.recorded && a.status === "safe" && (a.canMiss || 0) >= hours;
+              return (
+                <li key={c.id} className={"home-class" + (done ? " is-done" : "")}>
+                  <span className="home-class__time">{formatTime(c.start)}</span>
+                  <span className="subject-dot" style={subjectVar(c.color)} aria-hidden="true" />
+                  <span className="home-class__name">{c.subject}<small>{hours > 1 ? hours + " classes" : "1 class"}{c.room ? " · " + c.room : ""}</small></span>
+                  {a && a.recorded && !done && (
+                    <span className={"home-class__skip" + (ok ? " is-ok" : " is-no")}>{ok ? "Safe to skip" : "Don't skip"}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-small muted" style={{ margin: 0 }}>No classes today.</p>
+        )}
+      </div>
+    </section>
   );
 }
 
-function StatCard({ label, icon, value, foot, valueClass }) {
-  return (
-    <div className="stat-card">
-      <div className="stat-card__label"><Icon name={icon} size={16} />{label}</div>
-      <div className={"stat-card__value " + (valueClass || "")}>{value}</div>
-      {foot && <div className="stat-card__foot">{foot}</div>}
-    </div>
-  );
-}
+/* ---- Tasks due soon (only when there are some) ---- */
 
-
-function LegendRow({ color, label, count }) {
+function DueSoon({ onAdd }) {
+  const soon = allTasks().filter((t) => t.status !== "completed" && t.deadline && daysUntil(t.deadline) <= 7)
+    .sort((a, b) => (a.deadline < b.deadline ? -1 : 1)).slice(0, 4);
+  if (!soon.length) return null;
   return (
-    <li>
-      <span className="legend__swatch" style={{ background: color }}></span>
-      {label + " "}
-      <span className="muted" style={{ marginLeft: "auto", fontWeight: 600 }}>{count}</span>
-    </li>
+    <section className="card" aria-labelledby="home-due-title">
+      <div className="card__header">
+        <span className="card__title" id="home-due-title">Due soon</span>
+        <button type="button" className="card__link link-btn" onClick={onAdd}>+ Add task</button>
+      </div>
+      <div className="card__body" style={{ padding: "8px 24px" }}>
+        <div className="tlist">{soon.map((t) => <TaskRow key={t.id} task={t} onToggle={toggleComplete} />)}</div>
+      </div>
+    </section>
   );
 }
 
 export default function Dashboard() {
   useStore();
   const openTaskForm = useTaskForm();
+  const modal = useModal();
+  const portal = usePortal();
   const [now] = useState(() => new Date());
 
   const p = profile.get();
   const name = p.firstName || p.username || "there";
-  const stats = derive.taskStats();
-  const streakDays = streak.current();
-  const level = achievements.summary();
-  const classes = derive.todaysClasses();
-  const upcoming = derive.upcomingDeadlines(5);
   const att = derive.attendance();
-  /* Overall CGPA: past semesters too, when there are any. */
-  const total = overall();
-  const cgpa = total.value !== null ? { value: total.value, max: total.max } : null;
-
-  let todayTasks = allTasks().filter((t) => {
-    if (t.status === "completed") return false;
-    const days = t.deadline ? daysUntil(t.deadline) : null;
-    return days !== null && days <= 0;   // due today or overdue
-  }).sort((a, b) => ((a.deadline || "") < (b.deadline || "") ? -1 : 1));
-  if (!todayTasks.length) {
-    // Fall back to the nearest upcoming tasks so the card isn't empty.
-    todayTasks = allTasks().filter((t) => t.status !== "completed")
-      .sort((a, b) => ((a.deadline || "9999") < (b.deadline || "9999") ? -1 : 1))
-      .slice(0, 4);
-  }
-
-  const remaining = Math.max(0, stats.pending - stats.overdue);
   const course = [p.program, p.semester ? "Semester " + p.semester : ""].filter(Boolean).join(" · ");
+  const link = portal.link;
+
+  function openSubject(subjectId) {
+    const subject = store.subjects.byId(subjectId);
+    if (!subject) return;
+    const map = (link && link.map) || {};
+    const code = Object.keys(map).find((c) => map[c] === subjectId) || null;
+    modal.open({ title: subject.name, content: <AttendanceCalendar subjectId={subjectId} code={code} /> });
+  }
 
   return (
     <>
       <DashboardLoader />
-      <div>
+      <div className="home">
         {/* Unfinished setup is OFFERED here, not enforced by a redirect. */}
         {!p.onboarded && (
           <div className="card card--pad dash-setup">
             <div>
               <p className="dash-setup__title">Finish setting up your workspace</p>
               <p className="dash-setup__text muted text-small">
-                Add your subjects, credits and attendance target and the pages below start filling themselves in. It
-                takes about a minute, and you can leave halfway — your answers are kept.
+                A photo, your attendance target and a look: under a minute, and you can leave halfway.
               </p>
             </div>
             <Link className="btn btn--primary" to="/onboarding">Personalize Synora</Link>
           </div>
         )}
-
-        {p.onboarded && <GettingStarted />}
+        {p.onboarded && !p.rollNo && <GettingStarted />}
         {p.onboarded && <Tour />}
         <AttendancePrompt />
         <WeekCheck />
+
+        <header className="home-head">
+          <UserAvatar size={44} />
+          <div>
+            <h2 className="home-head__greet">{greeting(now) + ", " + name}</h2>
+            <p className="home-head__sub">{[now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }), course].filter(Boolean).join(" · ")}</p>
+          </div>
+        </header>
+
+        <div className="home-grid">
+          <AttendanceHome att={att} link={link} onOpen={openSubject} />
+          <div className="stack home-side">
+            <TodayClasses att={att} now={now} />
+            <DueSoon onAdd={() => openTaskForm(null)} />
+          </div>
+        </div>
         <InstallBanner />
-
-        <section className="dash-hero" aria-label="Today">
-          <div className="dash-hero__top">
-            <UserAvatar size={56} className="avatar--lg" />
-            <div className="dash-hero__text">
-              <p className="dash-hero__date">{now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
-              <h2 className="dash-hero__greet">{greeting(now) + ", " + name}</h2>
-              {course && <div className="dash-hero__course">{course}</div>}
-              <div className="dash-hero__sub">{heroSub(stats)}</div>
-            </div>
-            <div className="dash-hero__streak">
-              <span className="pill"><Icon name="flame" size={14} /><strong>{streakDays}</strong> day streak</span>
-              <Link className="pill pill--level" to="/achievements" aria-label={"Level " + level.level + ", " + level.title + ". See achievements"}>
-                <Icon name="star" size={14} /><strong>Lv {level.level}</strong> {level.title}
-              </Link>
-            </div>
-          </div>
-          <div className="dash-quick">
-            <button type="button" className="dash-quick__item" onClick={() => openTaskForm(null)}>
-              <span className="dash-quick__icon"><Icon name="plus" size={20} /></span>New task
-            </button>
-            <Link className="dash-quick__item" to="/focus">
-              <span className="dash-quick__icon"><Icon name="timer" size={20} /></span>Focus
-            </Link>
-            <Link className="dash-quick__item" to="/notes?new=1">
-              <span className="dash-quick__icon"><Icon name="note" size={20} /></span>New note
-            </Link>
-            <Link className="dash-quick__item" to="/attendance">
-              <span className="dash-quick__icon"><Icon name="users" size={20} /></span>Attendance
-            </Link>
-          </div>
-        </section>
-
-        <div className="stat-grid" style={{ marginTop: 24 }}>
-          <StatCard label="Total tasks" icon="check" value={stats.total} foot={stats.completed + " completed"} />
-          <StatCard label="Due today" icon="clock" value={stats.dueToday} foot="needs attention"
-            valueClass={stats.dueToday ? "stat-card__value--brand" : ""} />
-          <StatCard label="Overdue" icon="alert" value={stats.overdue} foot={stats.overdue ? "past deadline" : "all clear"}
-            valueClass={stats.overdue ? "stat-card__value--accent" : ""} />
-          <StatCard label="Upcoming" icon="calendar" value={stats.upcoming} foot="later this week" />
-        </div>
-
-        <div className="dash-cols" style={{ marginTop: 24 }}>
-          <div className="stack">
-            <div className="card">
-              <div className="card__header">
-                <span className="card__title">Today’s tasks</span>
-                <Link className="card__link" to="/tasks">View all</Link>
-              </div>
-              <div className="card__body" style={{ padding: "8px 24px" }}>
-                {todayTasks.length ? (
-                  <div className="tlist">
-                    {todayTasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggleComplete} />)}
-                  </div>
-                ) : (
-                  <div className="empty" style={{ padding: "32px 0" }}>
-                    <EmptyArt name="calm" />
-                    <p className="empty__title">Nothing due</p>
-                    <p className="empty__text">Add a task to get your day organized.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="card__header">
-                <span className="card__title">Today’s schedule</span>
-                <Link className="card__link" to="/timetable">Timetable</Link>
-              </div>
-              <div className="card__body">
-                {classes.length ? (
-                  <div className="agenda-list">
-                    {classes.map((c) => (
-                      <div className="agenda-row" key={c.id}>
-                        <time>{formatTime(c.start)}</time>
-                        <span className="subject-dot" style={{ ...subjectVar(c.color), alignSelf: "center" }} aria-hidden="true"></span>
-                        <span>
-                          <span className="agenda-row__subject">{c.subject}</span>
-                          {c.room && <span className="agenda-row__room">{" · " + c.room}</span>}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="muted text-small">No classes scheduled for today.</p>
-                )}
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="card__header">
-                <span className="card__title">Next badges</span>
-                <Link className="card__link" to="/achievements">All badges</Link>
-              </div>
-              <div className="card__body stack" style={{ gap: 14 }}>
-                {achievements.nextUp(3).map((a) => (
-                  <div key={a.id} className="dash-badge">
-                    <span className={"ach-badge ach-badge--t" + a.tier}><Icon name={a.icon} size={18} /></span>
-                    <div className="dash-badge__body">
-                      <strong>{a.title}</strong>
-                      <span>{a.desc}</span>
-                      <div className="meter"><span className="meter__fill" style={{ width: Math.round((a.current / a.goal) * 100) + "%" }}></span></div>
-                    </div>
-                    <span className="dash-badge__xp">+{a.xp} XP</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="stack">
-            <div className="card">
-              <div className="card__header"><span className="card__title">Progress</span></div>
-              <div className="card__body"
-                style={{ display: "flex", gap: 24, alignItems: "center", flexWrap: "wrap", justifyContent: "center" }}>
-                <Donut segments={[
-                  { label: "completed", value: stats.completed, color: "var(--color-brand)" },
-                  { label: "pending", value: remaining, color: "var(--color-accent-bright)" },
-                  { label: "overdue", value: stats.overdue, color: "var(--status-high)" },
-                ]} />
-                <ul className="legend">
-                  <LegendRow color="var(--color-brand)" label="Completed" count={stats.completed} />
-                  <LegendRow color="var(--color-accent-bright)" label="Pending" count={remaining} />
-                  <LegendRow color="var(--status-high)" label="Overdue" count={stats.overdue} />
-                </ul>
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="card__header">
-                <span className="card__title">
-                  {now.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
-                </span>
-                <Link className="card__link" to="/calendar">Open</Link>
-              </div>
-              <div className="card__body"><MiniCalendar now={now} /></div>
-            </div>
-
-            <div className="card">
-              <div className="card__header"><span className="card__title">Upcoming deadlines</span></div>
-              <div className="card__body">
-                {upcoming.length ? (
-                  <div className="stack" style={{ gap: 12 }}>
-                    {upcoming.map((t) => {
-                      const days = daysUntil(t.deadline);
-                      const cls = days < 0 ? "due-over" : days <= 1 ? "due-soon" : "muted";
-                      return (
-                        <div className="row" key={t.id} style={{ justifyContent: "space-between", gap: 12 }}>
-                          <span className="text-small">{t.title}</span>
-                          <span className={"text-small " + cls} style={{ whiteSpace: "nowrap" }}>{relativeDay(t.deadline)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="muted text-small">No deadlines coming up.</p>
-                )}
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="card__header"><span className="card__title">Academic snapshot</span></div>
-              <div className="card__body stack" style={{ gap: 16 }}>
-                {att.overall !== null ? (
-                  <div>
-                    <div className="row" style={{ justifyContent: "space-between" }}>
-                      <span className="text-small muted">Attendance</span>
-                      <span className="text-small" style={{ fontWeight: 600 }}>{att.overall.toFixed(0) + "%"}</span>
-                    </div>
-                    <div className="meter" style={{ marginTop: 6 }}>
-                      <span className={"meter__fill " + (att.overall < att.target ? "meter__fill--danger" : "")}
-                        style={{ width: clamp(att.overall, 0, 100) + "%" }}></span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="row" style={{ justifyContent: "space-between" }}>
-                    <span className="text-small muted">Attendance</span>
-                    <Link className="card__link" to="/attendance">Add subjects</Link>
-                  </div>
-                )}
-                {cgpa ? (
-                  <div className="row" style={{ justifyContent: "space-between" }}>
-                    <span className="text-small muted">CGPA</span>
-                    <span style={{ fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: "1.1rem" }}>
-                      {cgpa.value.toFixed(2)}
-                      <span className="muted" style={{ fontSize: ".8rem", fontWeight: 500 }}>{" / " + cgpa.max}</span>
-                    </span>
-                  </div>
-                ) : (
-                  <div className="row" style={{ justifyContent: "space-between" }}>
-                    <span className="text-small muted">CGPA</span>
-                    <Link className="card__link" to="/cgpa">Calculate</Link>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </>
   );
