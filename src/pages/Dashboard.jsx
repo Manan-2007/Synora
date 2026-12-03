@@ -13,7 +13,7 @@ import { subjectVar } from "../lib/colors.js";
 import { InstallBanner } from "../components/InstallGuide.jsx";
 import Tour from "../components/Tour.jsx";
 import { overall } from "../lib/semesters.js";
-import { classesToMark, markClass, analyse, classHours } from "../lib/attendance.js";
+import { markClass, analyse, classHours } from "../lib/attendance.js";
 import ProgressRing from "../components/ProgressRing.jsx";
 import AttendanceCalendar from "../components/AttendanceCalendar.jsx";
 import { useModal } from "../components/modal/ModalProvider.jsx";
@@ -111,15 +111,10 @@ function answerClass(classId, subject, outcome, date) {
   return true;
 }
 
-function AttendancePrompt() {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 60000);   // classes finish while the page is open
-    return () => clearInterval(t);
-  }, []);
-
-  /* A tap on a notification's "Attended" / "Missed" button lands here as
-     /dashboard?attend=<class id>&date=<day>&outcome=<answer> (public/sw.js). */
+/* Answers from a "Did you attend?" notification. A tap on its "Attended" /
+   "Missed" button lands here as /dashboard?attend=<class id>&date=<day>&outcome=<answer>
+   (public/sw.js). Home itself doesn't ask: it keeps to attendance. */
+function AttendFromNotification() {
   const [params, setParams] = useSearchParams();
   const handled = useRef(false);
   useEffect(() => {
@@ -132,33 +127,7 @@ function AttendancePrompt() {
     if (!done && entry) toast("Already recorded", subject + " was answered for that day, so nothing changed.");
     setParams({}, { replace: true });
   }, [params, setParams]);
-
-  const list = classesToMark();
-  if (!list.length) return null;
-  const answer = (c, outcome) => answerClass(c.id, c.subject, outcome);
-
-  return (
-    <section className="card card--pad attend-ask" aria-labelledby="attend-ask-title">
-      <h2 className="attend-ask__title" id="attend-ask-title">Did you attend?</h2>
-      <div className="attend-ask__list">
-        {list.map((c) => (
-          <div className="attend-ask__row" key={c.id}>
-            <span className="subject-dot" style={subjectVar(c.color)} aria-hidden="true"></span>
-            <span className="attend-ask__what">
-              <strong>{c.subject}</strong>
-              <span className="text-small muted">{" " + c.time + (c.room ? " · " + c.room : "") + (c.hours > 1 ? " · counts as " + c.hours : "")}</span>
-            </span>
-            <span className="attend-ask__actions">
-              <button type="button" className="btn btn--primary btn--sm" onClick={() => answer(c, "attended")}>Attended</button>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => answer(c, "missed")}>Missed</button>
-              <button type="button" className="btn btn--ghost btn--sm attend-ask__skip" onClick={() => answer(c, "cancelled")}
-                aria-label={"Class cancelled: " + c.subject}>Cancelled</button>
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+  return null;
 }
 
 /* First steps for a new workspace. Each ticks itself off from what's
@@ -416,7 +385,7 @@ export default function Dashboard() {
         )}
         {p.onboarded && !p.rollNo && <GettingStarted />}
         {p.onboarded && <Tour />}
-        <AttendancePrompt />
+        <AttendFromNotification />
         <WeekCheck />
 
         <header className="home-head">

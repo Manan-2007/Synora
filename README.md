@@ -124,7 +124,7 @@ flowchart LR
 ### 📊 Attendance calculator
 - **Fills itself in from Chalkpad** (CUIET): connect once in Settings (roll number, password, the emailed OTP) and Synora reads your attendance from the college portal every couple of hours, tells you what changed ("DBMS · Mon 1 Dec: present ×2"), and stops asking. Each subject has a **planner** (every upcoming class day from your timetable, marked Go, Skip or No class, with where your percentage lands and how many you can still skip) and a **day-by-day calendar** of the register; **CGPA shows your official results** from the grade card with a what-if for this semester's grades; and a new semester is picked up by itself. The password is never stored. ([database/README.md](database/README.md), part 9)
 - One-tap **+ / −** per subject, and exactly how many classes you can **safely miss** or **must attend** to reach your target.
-- **"Did you attend?"**: after each class in your timetable, the dashboard asks, and so does a notification (Attended / Missed buttons). One tap updates the count, **by the hour**: a 2-hour lab counts as 2 classes, the way colleges count attendance.
+- **"Did you attend?"**: for subjects Chalkpad doesn't fill in, a notification after each class in your timetable asks (Attended / Missed buttons). One tap updates the count, **by the hour**: a 2-hour lab counts as 2 classes, the way colleges count attendance.
 - **Duty leave (DL) and medical leave (ML)** per subject, kept apart from *Attended* as on the college portal: they count as present, so the percentage is (attended + DL + ML) ÷ held.
 - Subjects can opt out of attendance and still count towards the CGPA.
 

@@ -129,7 +129,9 @@ export default function Login() {
               <FormAlert message={alert} />
 
               <AuthField name="username" label="Roll number" error={errors.username} inputProps={{
-                type: "text", inputMode: looksLikeRoll(values.username) || !values.username ? "numeric" : "text",
+                type: "text", /* Digits keep the number pad up the whole time: switching it on the
+                   length of what's typed made the keyboard flip between key presses. */
+                inputMode: /\D/.test(values.username) ? "text" : "numeric",
                 autoComplete: "username", placeholder: "2510990000", required: true, autoFocus: true,
                 autoCapitalize: "none", spellCheck: false, value: values.username, onChange: change,
               }} />
