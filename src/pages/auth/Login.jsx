@@ -11,8 +11,8 @@ import { profile } from "../../lib/storage.js";
 
 const ASIDE = {
   photo: "login",
-  quote: "A due date on Friday shouldn't be a surprise on Thursday night.",
-  points: ["Attendance straight from Chalkpad", "Your timetable from the college PDF", "Your results and a what-if for this semester"],
+  quote: "Know where you stand before the next class.",
+  points: ["Attendance straight from Chalkpad, every couple of hours", "A timetable that fills itself from your register", "How many classes you can bunk, and a holiday planner"],
 };
 
 /* What a roll-number sign-in can answer, in words. */

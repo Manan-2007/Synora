@@ -173,17 +173,17 @@
   color: #FFFFFF;
   background-color: var(--color-ink);
   background-size: cover;
-  background-position: center;
+  background-position: center top;
   overflow: hidden;
 }
 
 /* Paths are relative to this stylesheet, which lives in styles/. */
 .auth-aside--signup {
-  background-image: url("../assets/img/planner-flatlay.webp");
+  background-image: url("../assets/img/auth-signup.webp");
 }
 
 .auth-aside--login {
-  background-image: url("../assets/img/hero-workspace.webp");
+  background-image: url("../assets/img/auth-login.webp");
 }
 
 /* The wash that ties the photo to the palette and keeps the

@@ -8,9 +8,9 @@ import CheckMark from "../../components/CheckMark.jsx";
 import usePageStyles from "../../hooks/usePageStyles.js";
 import usePageMeta from "../../hooks/usePageMeta.js";
 import landingCss from "../../styles/landing.css?inline";
-import heroWorkspace from "../../assets/img/hero-workspace.webp";
-import plannerFlatlay from "../../assets/img/planner-flatlay.webp";
-import notebooks from "../../assets/img/notebooks.webp";
+import heroApp from "../../assets/img/hero-app.webp";
+import planAhead from "../../assets/img/plan-ahead.webp";
+import registerDay from "../../assets/img/register-day.webp";
 import dashboardPreview from "../../assets/preview/dashboard.webp";
 
 const STATS = [
@@ -60,13 +60,13 @@ const HOW_STEPS = [
 ];
 
 const SHOWCASES = [
-  { image: plannerFlatlay, width: 1000, height: 668, flip: false, eyebrow: "Plan ahead", headingId: "showcase-title",
-    alt: "A desk from above with an open weekly planner, a laptop and a small vase of flowers.",
+  { image: planAhead, width: 1500, height: 1000, flip: false, eyebrow: "Plan ahead", headingId: "showcase-title",
+    alt: "The holiday planner in Synora: 7 to 11 December picked on the calendar, overall attendance going from 80.5% to 70.8%, and each subject with the classes it misses and what it takes to get back.",
     title: "Before you bunk, see what it costs.",
     text: "A long weekend, a fest, a trip home: pick the days and Synora counts the classes you'd miss in every subject, then shows where each one lands. No guessing, no spreadsheet.",
     points: ["Tap a day to attend, again to bunk", "A holiday planner for whole breaks", "Each subject says what it can still spare"] },
-  { image: notebooks, width: 1000, height: 667, flip: true, eyebrow: "Keep it together",
-    alt: "A neat stack of spiral notebooks beside a laptop and a jar of pens.",
+  { image: registerDay, width: 1500, height: 1000, flip: true, eyebrow: "Keep it together",
+    alt: "Two phones: the attendance register listing each day with its weekday and present or absent marks, and a calendar day showing its classes and what's due.",
     title: "Every class, on the day it happened.",
     text: "Chalkpad's register is a wall of numbered columns. Synora lays it out by date and weekday, puts your classes on the calendar, and keeps notes and deadlines in the same place.",
     points: ["The register by day, absent days at a tap", "Tap a calendar day to see its classes", "Tasks and notes filed by subject"] },
@@ -158,8 +158,8 @@ export default function Landing() {
 
             <div className="hero-visual">
               <figure className="hero-photo">
-                <img src={heroWorkspace}
-                  alt="A tidy study desk: a laptop raised on a sage-green stand, beside a plant and headphones."
+                <img src={heroApp}
+                  alt="Synora on two phones: the home screen with overall attendance and each subject's percentage and how many classes it can bunk, and the attendance register filtered to absent days."
                   width="1400" height="1050" fetchPriority="high" />
               </figure>
 
@@ -171,37 +171,11 @@ export default function Landing() {
                 From Chalkpad · 2 h ago
               </div>
 
-              <div className="hero-chip hero-chip--cgpa" aria-hidden="true">
-                <span className="hero-chip__label">Attendance</span>
-                <strong>84.1%</strong>
-                <span className="hero-chip__bar"><span style={{ width: "84%" }}></span></span>
-              </div>
-
               <div className="hero-chip hero-chip--focus" aria-hidden="true">
                 <span className="hero-chip__ring"></span>
                 <span><strong>Fri off</strong><span className="hero-chip__label">Java 82.0% → 79.6%</span></span>
               </div>
 
-              <div className="hero-card" aria-hidden="true">
-                <div className="hero-card__head">
-                  <strong>Attendance</strong>
-                  <span>riskiest first</span>
-                </div>
-                <div className="task-list">
-                  <div className="task task--att" style={{ "--color-status": "var(--status-high)" }}>
-                    <span className="task__label">Statistics · 74.1%</span>
-                    <span className="task__tag">Attend 2</span>
-                  </div>
-                  <div className="task task--att" style={{ "--color-status": "var(--status-medium)" }}>
-                    <span className="task__label">DBMS · 79.2%</span>
-                    <span className="task__tag">Bunk 6</span>
-                  </div>
-                  <div className="task task--att" style={{ "--color-status": "var(--status-low)" }}>
-                    <span className="task__label">Java · 82.0%</span>
-                    <span className="task__tag">Bunk 8</span>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </section>
