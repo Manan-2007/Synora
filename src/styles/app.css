@@ -3034,30 +3034,63 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .admin-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---- Attendance register (components/AttendanceRegister.jsx) ---- */
-.areg-filters { display: flex; flex-direction: column; gap: 10px; }
-.areg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.areg-bar { display: flex; flex-direction: column; gap: 10px; }
+/* All days / Absent days: the main switch, full width, the absent side red. */
+.areg-view {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+  border-radius: var(--radius-pill); background: var(--color-surface-sunken); border: 1px solid var(--color-border);
+}
+.areg-view button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
+  border: 0; border-radius: var(--radius-pill); background: transparent; cursor: pointer;
+  font: inherit; font-size: 0.875rem; font-weight: var(--weight-semibold); color: var(--color-text-muted);
+}
+.areg-view button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.areg-view button.is-on { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.12)); }
+.areg-view button.is-absent.is-on { background: color-mix(in srgb, var(--status-high) 16%, var(--color-surface)); color: var(--status-high-text); }
+.areg-view__n {
+  min-width: 22px; padding: 1px 7px; border-radius: var(--radius-pill); font-size: 0.75rem; font-variant-numeric: tabular-nums;
+  color: var(--status-high-text); background: color-mix(in srgb, var(--status-high) 20%, transparent);
+}
+/* Subjects: one row that scrolls sideways instead of a tall stack. */
+.areg-chips {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  margin: 0 -4px; padding: 2px 4px; scroll-padding-inline: 4px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.areg-chips::-webkit-scrollbar { display: none; }
 .areg-chip {
-  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
-  padding: 6px 12px; border-radius: var(--radius-pill);
+  flex: none; display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 12px; border-radius: var(--radius-pill);
   border: 1px solid var(--color-border); background: var(--color-surface);
   color: var(--color-text-muted); font: inherit; font-size: 0.8125rem; font-weight: var(--weight-semibold);
-  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; white-space: nowrap;
 }
 .areg-chip:hover { border-color: var(--color-border-strong); color: var(--color-text); }
 .areg-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .areg-chip.is-on { border-color: var(--subject, var(--color-brand)); color: var(--color-text);
   background: color-mix(in srgb, var(--subject, var(--color-brand)) 16%, var(--color-surface)); }
 .areg-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--subject, var(--color-text-muted)); }
-.areg-absent { font-size: var(--text-small); }
+
+/* Summary tiles. */
+.areg-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.areg-stat {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px;
+  background: var(--color-surface-sunken); min-width: 0;
+}
+.areg-stat strong { font-family: var(--font-heading); font-size: 1.25rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.areg-stat span { font-size: 0.75rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.areg-stat.is-p strong { color: var(--status-low-text); }
+.areg-stat.is-a strong { color: var(--status-high-text); }
+.areg-stat.is-l strong { color: var(--status-medium-text); }
 
 .areg-month { display: flex; flex-direction: column; gap: 8px; }
 .areg-month__head {
-  position: sticky; top: 0; z-index: 1;
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px;
-  padding: 8px 2px; background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px;
+  padding: 10px 2px 4px;
 }
-.areg-month__head strong { font-family: var(--font-heading); font-size: 1rem; }
-.areg-month__head span { font-size: var(--text-small); color: var(--color-text-muted); }
+.areg-month__head strong { font-family: var(--font-heading); font-size: 1.0625rem; }
+.areg-month__head span { font-size: 0.8125rem; color: var(--color-text-muted); }
 
 .areg-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .areg-day {
@@ -3075,7 +3108,7 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .areg-classes { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .areg-class { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 28px; }
 .areg-class__name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.875rem; font-weight: var(--weight-medium); }
-.areg-class__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.areg-class__name { flex: 1 1 160px; }
 .areg-marks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .areg-mark {
   display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--radius-pill);
@@ -3089,6 +3122,7 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 @media (max-width: 520px) {
   .areg-day { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; padding: 10px; }
+  .areg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .areg-mark { padding: 3px 8px; min-width: 26px; justify-content: center; }
   .areg-mark b { display: inline; }
   .areg-mark span { display: none; }
@@ -3170,13 +3204,6 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .home-att__sum { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .home-att__title { margin: 0; font-family: var(--font-heading); font-size: 1.15rem; font-weight: 700; }
 .home-att__line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--text-small); color: var(--color-text-muted); }
-.home-att__cgpa {
-  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 10px 5px 12px;
-  border-radius: var(--radius-pill); background: var(--color-surface-sunken); color: var(--color-text-muted);
-  font-size: var(--text-small); text-decoration: none;
-}
-.home-att__cgpa strong { color: var(--color-text); font-family: var(--font-heading); }
-.home-att__cgpa:hover { color: var(--color-text); }
 .home-att__all {
   display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 14px; padding-top: 14px;
   border-top: 1px solid var(--color-border); font-size: var(--text-small); font-weight: var(--weight-semibold);

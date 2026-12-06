@@ -97,8 +97,17 @@ export default function AttendanceRegister() {
     return out;
   }, [data, subjects, only, absences]);
 
-  const shown = months.flatMap((m) => m.all);
-  const overall = tallyOf(shown);
+  /* Totals for the chosen subject, whichever days are shown. */
+  const { overallAll, absentDays } = useMemo(() => {
+    const all = [], days = new Set();
+    if (data && data.register) {
+      for (const sub of subjects) {
+        if (only !== "all" && sub.code !== only) continue;
+        for (const [date, , mark] of data.register[sub.code]) { all.push({ mark }); if (mark === "A") days.add(date); }
+      }
+    }
+    return { overallAll: tallyOf(all), absentDays: days.size };
+  }, [data, subjects, only]);
   const todayIso = iso(new Date());
   const yesterdayIso = iso(new Date(Date.now() - 864e5));
 
@@ -109,7 +118,17 @@ export default function AttendanceRegister() {
   else {
     body = (
       <>
-        <div className="areg-filters">
+        {/* The day filter is the main control: a switch with the count of
+            absent days, so it's seen, not a checkbox under the chips. */}
+        <div className="areg-bar">
+          <div className="areg-view" role="group" aria-label="Which days">
+            <button type="button" className={!absences ? "is-on" : ""} aria-pressed={!absences} onClick={() => setAbsences(false)}>
+              All days
+            </button>
+            <button type="button" className={"is-absent" + (absences ? " is-on" : "")} aria-pressed={absences} onClick={() => setAbsences(true)}>
+              Absent days<span className="areg-view__n">{absentDays}</span>
+            </button>
+          </div>
           <div className="areg-chips" role="group" aria-label="Subject">
             <button type="button" className={"areg-chip" + (only === "all" ? " is-on" : "")} aria-pressed={only === "all"} onClick={() => setOnly("all")}>
               All subjects
@@ -121,27 +140,24 @@ export default function AttendanceRegister() {
               </button>
             ))}
           </div>
-          <label className="check-row areg-absent">
-            <input type="checkbox" checked={absences} onChange={(e) => setAbsences(e.target.checked)} />
-            <span>Only days I was absent</span>
-          </label>
         </div>
 
-        <p className="text-small muted" style={{ margin: 0 }} role="status">
-          {absences
-            ? plural(months.reduce((n, m) => n + m.days.length, 0), "day", "days") + " with an absence"
-            : tallyText(overall)}
-        </p>
+        <div className="areg-stats" role="status">
+          <div className="areg-stat"><strong>{overallAll.held ? ((overallAll.P / overallAll.held) * 100).toFixed(1) + "%" : "—"}</strong><span>Attended</span></div>
+          <div className="areg-stat is-p"><strong>{overallAll.P}</strong><span>{"Present of " + overallAll.held}</span></div>
+          <div className="areg-stat is-a"><strong>{overallAll.A}</strong><span>Absent</span></div>
+          <div className="areg-stat is-l"><strong>{overallAll.leave}</strong><span>On leave (DL / ML)</span></div>
+        </div>
 
         {months.length === 0 ? (
-          <p className="areg-empty">{absences ? "No absences here. Nice." : "No classes yet."}</p>
+          <p className="areg-empty">{absences ? "No absent days here. Nice." : "No classes yet."}</p>
         ) : months.map((m) => {
           const t = tallyOf(m.all);
           return (
             <section key={m.key} className="areg-month" aria-label={m.label}>
               <header className="areg-month__head">
                 <strong>{m.label}</strong>
-                {!absences && <span>{tallyText(t)}</span>}
+                <span>{absences ? plural(m.days.length, "absent day", "absent days") : tallyText(t)}</span>
               </header>
               <ol className="areg-days">
                 {m.days.map((day) => (

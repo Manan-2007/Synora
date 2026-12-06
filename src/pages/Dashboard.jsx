@@ -12,7 +12,6 @@ import { daysUntil, clamp, toISODate } from "../lib/util.js";
 import { subjectVar } from "../lib/colors.js";
 import { InstallBanner } from "../components/InstallGuide.jsx";
 import Tour from "../components/Tour.jsx";
-import { overall } from "../lib/semesters.js";
 import { markClass, analyse, classHours } from "../lib/attendance.js";
 import ProgressRing from "../components/ProgressRing.jsx";
 import AttendanceCalendar from "../components/AttendanceCalendar.jsx";
@@ -234,7 +233,6 @@ function AttendanceHome({ att, link, onOpen }) {
   const val = att.overall;
   const below = val !== null && val < att.target;
   const atRisk = rows.filter((x) => !x.ended && x.a.status === "danger").length;
-  const total = overall();
 
   return (
     <section className="card home-att" aria-labelledby="home-att-title">
@@ -249,9 +247,6 @@ function AttendanceHome({ att, link, onOpen }) {
             {linked ? <><Icon name="cloudCheck" size={14} />{"From Chalkpad · updated " + (link.lastOkAt ? ago(link.lastOkAt) : "—")}</>
               : val === null ? "Connect Chalkpad in Settings and it fills itself in." : "Target " + att.target + "%"}
           </p>
-          {total.value !== null && (
-            <Link className="home-att__cgpa" to="/cgpa">CGPA <strong>{total.value.toFixed(2)}</strong><Icon name="chevronRight" size={14} /></Link>
-          )}
         </div>
       </div>
 
