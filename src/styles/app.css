@@ -3106,9 +3106,10 @@ button.cgx-grade:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .areg-date__rel { margin-top: 3px; font-size: 0.6875rem; color: var(--color-brand); font-weight: var(--weight-semibold); }
 
 .areg-classes { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.areg-class { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 28px; }
+.areg-class { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 28px; }
 .areg-class__name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.875rem; font-weight: var(--weight-medium); }
-.areg-class__name { flex: 1 1 160px; }
+.areg-class__name { flex: 1 1 0; }
+.areg-marks { flex: none; justify-content: flex-end; }
 .areg-marks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .areg-mark {
   display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--radius-pill);
