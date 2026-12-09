@@ -1,118 +1,108 @@
 import { useState } from "react";
 import Icon from "../components/Icon.jsx";
 import TaskRow from "../components/tasks/TaskRow.jsx";
-import { useTaskForm, useDeleteTask } from "../components/tasks/TaskForm.jsx";
+import { useTaskForm } from "../components/tasks/TaskForm.jsx";
 import useStore from "../hooks/useStore.js";
 import { PRIORITY, allTasks, toggleComplete } from "../lib/tasks.js";
 import { daysUntil } from "../lib/util.js";
 import EmptyArt from "../components/EmptyArt.jsx";
 
-const VIEWS = ["all", "today", "upcoming", "overdue", "completed"];
+/* =========================================================
+   Tasks: what's left, in deadline order, grouped by when it's
+   due (Overdue, Today, Tomorrow, This week, Later, No date).
+   One switch for To do / Done; tap a task to edit or delete it.
+   A search box appears once the list is long enough to need it.
+   ========================================================= */
 
-const EMPTY = {
-  all: ["No tasks yet", "Add your first task and get your day organized."],
-  today: ["Nothing due today", "Enjoy the breathing room — or plan ahead."],
-  upcoming: ["Nothing upcoming", "Add a task with a deadline to see it here."],
-  overdue: ["No overdue tasks", "You're on top of everything. Nice."],
-  completed: ["Nothing completed yet", "Finished tasks will collect here."],
+const SEARCH_FROM = 8;
+
+function groupOf(t) {
+  if (!t.deadline) return "none";
+  const d = daysUntil(t.deadline);
+  return d < 0 ? "overdue" : d === 0 ? "today" : d === 1 ? "tomorrow" : d <= 7 ? "week" : "later";
+}
+const GROUPS = [
+  ["overdue", "Overdue"], ["today", "Today"], ["tomorrow", "Tomorrow"],
+  ["week", "This week"], ["later", "Later"], ["none", "No date"],
+];
+
+/* Deadline first; on the same day, the more urgent first. */
+const byDeadline = (a, b) => {
+  const da = a.deadline || "9999", db = b.deadline || "9999";
+  return da < db ? -1 : da > db ? 1 : PRIORITY[a.priority].order - PRIORITY[b.priority].order;
 };
-
-function inView(t, view) {
-  const days = t.deadline ? daysUntil(t.deadline) : null;
-  switch (view) {
-    case "today": return t.status !== "completed" && days === 0;
-    case "upcoming": return t.status !== "completed" && days !== null && days > 0;
-    case "overdue": return t.status !== "completed" && days !== null && days < 0;
-    case "completed": return t.status === "completed";
-    default: return true;
-  }
-}
-
-function compare(sort) {
-  if (sort === "priority") return (a, b) => PRIORITY[a.priority].order - PRIORITY[b.priority].order;
-  if (sort === "created") return (a, b) => new Date(b.createdAt) - new Date(a.createdAt);
-  // Deadline: tasks without one sink to the bottom.
-  return (a, b) => {
-    const da = a.deadline || "9999", db = b.deadline || "9999";
-    return da < db ? -1 : da > db ? 1 : 0;
-  };
-}
+const byDoneAt = (a, b) => String(b.completedAt || b.updatedAt || "").localeCompare(String(a.completedAt || a.updatedAt || ""));
 
 export default function Tasks() {
   useStore();
   const openTaskForm = useTaskForm();
-  const deleteTask = useDeleteTask();
-  const [view, setView] = useState("all");
-  const [sort, setSort] = useState("deadline");
+  const [view, setView] = useState("todo");
   const [query, setQuery] = useState("");
 
-  const items = allTasks()
-    .filter((t) => !query || (t.title + " " + (t.subject || "")).toLowerCase().indexOf(query) >= 0)
-    .filter((t) => inView(t, view))
-    .sort(compare(sort));
+  const all = allTasks();
+  const todo = all.filter((t) => t.status !== "completed");
+  const done = all.filter((t) => t.status === "completed");
+  const match = (t) => !query || (t.title + " " + (t.subject || "")).toLowerCase().includes(query);
+  const list = (view === "todo" ? todo : done).filter(match).sort(view === "todo" ? byDeadline : byDoneAt);
+  const overdue = todo.filter((t) => groupOf(t) === "overdue").length;
 
-  const [emptyTitle, emptyText] = EMPTY[view];
+  const row = (t) => <TaskRow key={t.id} task={t} onToggle={toggleComplete} onEdit={openTaskForm} />;
 
   return (
-    <>
-      <div className="page__header">
-        <p className="page__subtitle">Everything on your plate, sorted by what matters now.</p>
-        <div className="page__actions">
-          <button type="button" className="btn btn--primary" onClick={() => openTaskForm(null)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            New task
+    <div className="tasks">
+      <div className="tasks-bar">
+        <div className="tasks-switch" role="tablist" aria-label="Which tasks">
+          <button type="button" role="tab" aria-selected={view === "todo"} className={view === "todo" ? "is-on" : ""} onClick={() => setView("todo")}>
+            To do<span className={"tasks-switch__n" + (overdue ? " is-over" : "")}>{todo.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={view === "done"} className={view === "done" ? "is-on" : ""} onClick={() => setView("done")}>
+            Done<span className="tasks-switch__n">{done.length}</span>
           </button>
         </div>
+        <button type="button" className="btn btn--primary btn--sm tasks-new" onClick={() => openTaskForm(null)}>
+          <Icon name="plus" size={16} />New
+        </button>
       </div>
 
-      <div>
-        <div className="toolbar">
-          <label className="search">
-            <span className="visually-hidden">Search tasks</span>
-            <Icon name="search" size={16} />
-            <input className="input" type="search" placeholder="Search tasks…"
-              onChange={(e) => setQuery(e.target.value.toLowerCase())} />
-          </label>
-          <select className="select select--sm" aria-label="Sort tasks" style={{ flex: "0 0 auto", width: "auto" }} value={sort}
-            onChange={(e) => setSort(e.target.value)}>
-            <option value="deadline">Sort: Deadline</option>
-            <option value="priority">Sort: Priority</option>
-            <option value="created">Sort: Newest</option>
-          </select>
-        </div>
+      {all.length >= SEARCH_FROM && (
+        <label className="search tasks-search">
+          <span className="visually-hidden">Search tasks</span>
+          <Icon name="search" size={16} />
+          <input className="input" type="search" placeholder="Search tasks" value={query}
+            onChange={(e) => setQuery(e.target.value.toLowerCase())} />
+        </label>
+      )}
 
-        <div className="segmented" role="tablist" style={{ marginBottom: 16 }}>
-          {VIEWS.map((v) => (
-            <button key={v} role="tab" className={v === view ? "is-active" : undefined} onClick={() => setView(v)}>
-              {v.charAt(0).toUpperCase() + v.slice(1)}
-            </button>
-          ))}
+      {!list.length ? (
+        <div className="empty tasks-empty">
+          <EmptyArt name="tasks" />
+          <p className="empty__title">
+            {query ? "No tasks match" : view === "todo" ? (all.length ? "All done" : "No tasks yet") : "Nothing done yet"}
+          </p>
+          <p className="empty__text">
+            {query ? "Try another word." : view === "todo" ? (all.length ? "Nothing left on your plate. Nice." : "Add an assignment, a lab record, anything with a deadline.")
+              : "Tasks you tick off collect here."}
+          </p>
+          {view === "todo" && !query && (
+            <button type="button" className="btn btn--primary" onClick={() => openTaskForm(null)}><Icon name="plus" size={16} />Add a task</button>
+          )}
         </div>
-
-        <div className="card">
-          <div className="card__body" style={{ padding: "8px 24px" }}>
-            {items.length ? (
-              <div className="tlist">
-                {items.map((t) => (
-                  <TaskRow key={t.id} task={t} onToggle={toggleComplete} onEdit={openTaskForm} onDelete={deleteTask} />
-                ))}
-              </div>
-            ) : (
-              <div className="empty">
-                <EmptyArt name="tasks" />
-                <p className="empty__title">{emptyTitle}</p>
-                <p className="empty__text">{emptyText}</p>
-                {view === "all" && (
-                  <button className="btn btn--primary" onClick={() => openTaskForm(null)}>
-                    <Icon name="plus" size={16} />Add a task
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </>
+      ) : view === "done" ? (
+        <section className="tasks-group">
+          <div className="tasks-card">{list.map(row)}</div>
+        </section>
+      ) : (
+        GROUPS.map(([key, label]) => {
+          const items = list.filter((t) => groupOf(t) === key);
+          if (!items.length) return null;
+          return (
+            <section key={key} className={"tasks-group is-" + key} aria-label={label}>
+              <h2 className="tasks-group__title">{label}<span>{items.length}</span></h2>
+              <div className="tasks-card">{items.map(row)}</div>
+            </section>
+          );
+        })
+      )}
+    </div>
   );
 }

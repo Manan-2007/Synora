@@ -43,6 +43,7 @@ export function useDeleteTask() {
 
 function TaskForm({ task, isEdit }) {
   const close = useModalClose();
+  const deleteTask = useDeleteTask();
   const titleRef = useRef(null);
   const [titleError, setTitleError] = useState("");
   const [values, setValues] = useState({
@@ -200,6 +201,11 @@ function TaskForm({ task, isEdit }) {
         </form>
       </div>
       <div className="modal__footer">
+        {isEdit && (
+          <button type="button" className="btn btn--ghost tf-delete" onClick={() => { close(); deleteTask(task); }}>
+            <Icon name="trash" size={15} />Delete
+          </button>
+        )}
         <button type="button" className="btn btn--ghost" onClick={close}>Cancel</button>
         <button type="button" className="btn btn--primary" onClick={submit}>{isEdit ? "Save changes" : "Add task"}</button>
       </div>
