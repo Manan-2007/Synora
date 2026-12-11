@@ -40,12 +40,20 @@ import crypto from "node:crypto";
    colleges have their own; only this one has been checked. */
 export const SCHOOL_CODE = "800002";
 const RESOLVE_URL = "https://gdemo.schoolpad.in/mobile/getClientDetails";
-const UA = "Dalvik/2.1.0 (Linux; U; Android 10; SM-G960F)";
+/* How Synora introduces itself to the portal: as the Chalkpad app does,
+   an Android WebView. Since December 2026 the portal's firewall turns
+   away the login call from anything that doesn't look like a browser
+   (a "Dalvik" agent got 403). PORTAL_UA in the server's environment
+   replaces it without a code change if the portal changes again. */
+const DEFAULT_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP2A.240805.005; wv) AppleWebKit/537.36 " +
+  "(KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36";
+const UA = (process.env.PORTAL_UA || "").trim() || DEFAULT_UA;
 const TIMEOUT_MS = 15000;
 
 /* A failure the app can explain. code: wrong-credentials, password-expired,
    wrong-otp, otp-expired, expired (the saved session no longer works),
-   portal-down, unexpected. */
+   portal-down, blocked (the portal's firewall turned the request away:
+   not the student's fault, and not a sign the session ended), unexpected. */
 export class PortalError extends Error {
   constructor(code, message) {
     super(message || code);
@@ -87,6 +95,12 @@ async function post(url, fields, cookies, { allowError = false } = {}) {
   }
   let json = null;
   try { json = JSON.parse(text); } catch { /* HTML */ }
+  /* A firewall's page (403 with HTML, no JSON) is a block, not the portal's
+     own "session expired", which comes back as JSON. */
+  if (res.status === 403 && !json) {
+    console.error("Portal blocked a request:", new URL(url).pathname);
+    throw new PortalError("blocked", "The portal turned the request away (HTTP 403).");
+  }
   if (res.status >= 500 && !allowError) throw new PortalError("portal-down", "The portal is having trouble (HTTP " + res.status + ").");
   return { status: res.status, text, json };
 }
@@ -218,8 +232,12 @@ export function describeStudent(profile) {
 
 /* A reply that means "sign in again": {"status":"error","code":"403",
    "message":"Your session has expired. Please login again."}. */
+/* The portal's own word that the session is over: its JSON "session
+   expired" (seen as {"status":"error","code":"403",...}), a 401, or a
+   redirect to the sign-in page. An HTML 403 never gets here: post()
+   reports that as "blocked". */
 function isExpiredReply(r) {
-  if (r.status === 401 || r.status === 403 || (r.status >= 300 && r.status < 400)) return true;
+  if (r.status === 401 || (r.status === 403 && r.json) || (r.status >= 300 && r.status < 400)) return true;
   const j = r.json;
   if (!j) return false;
   return (j.status === "error" || String(j.status) === "0") &&

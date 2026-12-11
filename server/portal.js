@@ -769,6 +769,8 @@ export async function syncUser(userId, { background = false } = {}) {
       }
       return { error: "expired" };
     }
+    /* Anything else (portal down, blocked, a page that changed) keeps the
+       link as it is and tries again later: no "reconnect" for the student. */
     console.error("Portal sync failed:", code, err.message);
     await pool.query(
       "UPDATE portal_links SET last_sync_at = NOW(3), last_error = ?, next_sync_at = NOW(3) + INTERVAL 30 MINUTE WHERE user_id = ?",
@@ -897,7 +899,7 @@ export async function portalTick(limit = Number(process.env.PORTAL_TICK_LIMIT) |
         const r = await syncUser(userId, { background: true });
         if (r.ok) { out.synced++; if (r.changes.length || r.created.length) out.changed++; }
         else if (r.error === "expired") out.expired++;
-        else { out.failed++; if (r.error === "portal-down" || r.error === "unexpected") trouble++; }
+        else { out.failed++; if (["portal-down", "unexpected", "blocked"].includes(r.error)) trouble++; }
       } catch (err) {
         out.failed++;
         console.error("Portal tick failed for one account:", err.code || err.name, err.message);

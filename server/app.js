@@ -244,7 +244,7 @@ async function signedIn(res, userId, extra = {}) {
 const ROLL_ERRORS = {
   invalid: 400, "wrong-credentials": 422, "password-expired": 422, "wrong-otp": 422, "wrong-account": 422,
   "otp-expired": 410, "ticket-expired": 410, "roll-taken": 409, "already-linked": 409,
-  "too-many-tries": 429, "not-set-up": 503, "portal-down": 502, unexpected: 502,
+  "too-many-tries": 429, "not-set-up": 503, "portal-down": 502, blocked: 503, unexpected: 502,
 };
 const rollRoute = (fn) => handle(async (req, res) => {
   try {
@@ -587,7 +587,7 @@ app.get("/api/push/tick", handle(async (req, res) => {
 const PORTAL_ERRORS = {
   /* 422, never 401: a 401 from this API means "signed out of Synora". */
   invalid: 400, "wrong-credentials": 422, "password-expired": 422, "wrong-otp": 422, "otp-expired": 410,
-  "not-linked": 409, expired: 409, "roll-taken": 409, "too-many-tries": 429, "portal-down": 502, unexpected: 502,
+  "not-linked": 409, expired: 409, "roll-taken": 409, "too-many-tries": 429, "portal-down": 502, blocked: 503, unexpected: 502,
   "no-photo": 404,
 };
 const portalRoute = (fn) => handle(async (req, res) => {
