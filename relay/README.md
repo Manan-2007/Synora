@@ -14,7 +14,7 @@ curl http://127.0.0.1:8787/health      # {"ok":true}
 
 Settings (environment variables): `RELAY_SECRET` (required, 32+ characters), `RELAY_PORT` (8787),
 `RELAY_BIND` (127.0.0.1), `RELAY_ALLOWED_HOST` (.codebrigade.in), `RELAY_MAX_PER_MIN` (60),
-`RELAY_CONCURRENCY` (2).
+`RELAY_CONCURRENCY` (3), `RELAY_QUEUE_MS` (20000: how long a request over a limit waits before it is refused).
 
 ## 2. Keep it running (systemd)
 
@@ -69,5 +69,5 @@ then restarting the relay and redeploying.
 Every request needs a valid HMAC signature and a timestamp within a minute. It only calls https
 hosts ending in `.codebrigade.in`, only under `/mobilev2/` and `/chalkpadpro/`, and forwards only
 a short list of headers. It never logs request or reply bodies (passwords pass straight through),
-and it caps itself at 60 requests a minute and 2 at a time. If it is switched off, Synora's portal
+and it caps itself at 60 requests a minute and 3 at a time (extra requests wait their turn for up to 20 seconds). If it is switched off, Synora's portal
 sync reports that the portal can't be reached; nothing is lost.
