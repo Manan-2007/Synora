@@ -248,8 +248,12 @@ async function finishLink(userId, rollNo, session) {
   const row = await getLink(pool, userId);
   const student = mergeStudent(row ? parseJSON(row.student, null) : null, got.student);
   /* Same student, same semester: keep the subject matches. */
+  const previousSessionId = row && unseal(row.session_data)?.sessionId;
+  const sameSemester = previousSessionId && got.session.sessionId
+    ? previousSessionId === got.session.sessionId
+    : !row?.session_name || !got.sessionName || row.session_name === got.sessionName;
   const sameStudent = row && row.roll_no.toLowerCase() === rollNo.toLowerCase() && row.mapped &&
-    (!row.session_name || row.session_name === got.sessionName);
+    sameSemester;
   await pool.query(
     `INSERT INTO portal_links (user_id, roll_no, state, session_data, pending_data, pending_at, subject_map, mapped,
        snapshot, session_name, register, grade_card, grades_checked_at, student,
@@ -261,7 +265,7 @@ async function finishLink(userId, rollNo, session) {
        grade_card = VALUES(grade_card), grades_checked_at = NOW(3), student = VALUES(student), linked_at = NOW(3), last_sync_at = NOW(3),
        last_ok_at = NOW(3), last_error = NULL, next_sync_at = VALUES(next_sync_at)`,
     [userId, rollNo, seal(got.session), JSON.stringify(sameStudent ? parseJSON(row.subject_map, {}) : {}),
-      !!sameStudent, JSON.stringify(subjects), got.sessionName,
+      !!sameStudent, JSON.stringify(subjects), got.sessionName || (sameStudent ? row.session_name : null),
       got.register ? JSON.stringify(got.register) : null, got.gradeCard ? JSON.stringify(got.gradeCard) : null,
       student ? JSON.stringify(student) : null, minutesToNextSync()],
   );
@@ -476,9 +480,7 @@ async function pull(session, { grades = false, student = false } = {}) {
       rolled = { from: current.name, to: now.name };
       sessionName = now.name;
     }
-  } catch (err) {
-    if (err.code === "expired") throw err;
-  }
+  } catch { /* The attendance already fetched for the saved semester is valid. */ }
   let register = null, gradeCard = null, who = null;
   try { register = await fetchRegister(fresh); } catch { /* the calendar just isn't refreshed this time */ }
   if (grades) {
@@ -775,7 +777,7 @@ export async function syncUser(userId, { background = false } = {}) {
     await pool.query(
       "UPDATE portal_links SET last_sync_at = NOW(3), last_error = ?, next_sync_at = NOW(3) + INTERVAL 30 MINUTE WHERE user_id = ?",
       [code, userId]);
-    return { error: code };
+    return { error: code, ...(code === "unexpected" && err instanceof PortalError ? { message: err.message } : {}) };
   }
 
   const notes = [];

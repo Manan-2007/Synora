@@ -145,19 +145,14 @@ const LISTS = {
   },
   attendance: {
     table: "attendance", key: "id", needsSubject: true,
-    columns: ["id", "subject_id", "total", "attended", "dl", "ml", "synced_at", "position"],
-    /* synced_at is set by the college-portal sync (server/portal.js), never
-       cleared by the app: an older copy of the app that doesn't know the
-       field must not unmark a synced row. */
-    keepIfNull: ["synced_at"],
+    columns: ["id", "subject_id", "total", "attended", "dl", "ml", "position"],
     /* DL and ML only cover absences: attended + dl + ml ≤ total. */
     row: (a, i) => {
       const total = int(a.total);
       const attended = Math.min(int(a.attended), total);
       const dl = Math.min(int(a.dl), total - attended);
       const ml = Math.min(int(a.ml), total - attended - dl);
-      return [str(a.id, 40), a.subjectId, total, attended, Math.min(65535, dl), Math.min(65535, ml),
-        toDateTime(a.syncedAt), pos(a, i)];
+      return [str(a.id, 40), a.subjectId, total, attended, Math.min(65535, dl), Math.min(65535, ml), pos(a, i)];
     },
   },
   /* The app keeps grades as cgpa = { subjects: [...] }; changes arrive as
@@ -220,9 +215,7 @@ async function upsertRows(conn, userId, spec, items, known) {
     .map((r, i) => [userId, ...spec.row(r, i)]);
   if (!rows.length) return;
   const cols = ["user_id", ...spec.columns];
-  const keep = spec.keepIfNull || [];
-  const updates = spec.columns.filter((c) => c !== spec.key)
-    .map((c) => (keep.includes(c) ? `${c} = COALESCE(VALUES(${c}), ${c})` : `${c} = VALUES(${c})`)).join(", ");
+  const updates = spec.columns.filter((c) => c !== spec.key).map((c) => `${c} = VALUES(${c})`).join(", ");
   await conn.query(`INSERT INTO ${spec.table} (${cols.join(", ")}) VALUES ? ON DUPLICATE KEY UPDATE ${updates}`, [rows]);
 }
 
@@ -230,6 +223,26 @@ async function deleteRows(conn, userId, spec, ids) {
   const list = asList(ids).filter((id) => typeof id === "string" && id).map((id) => str(id, 40));
   if (!list.length) return;
   await conn.query(`DELETE FROM ${spec.table} WHERE user_id = ? AND ${spec.key} IN (?)`, [userId, list]);
+}
+
+async function saveAttendance(conn, userId, change, known) {
+  let upserts = asList(change.upsert);
+  let deletes = asList(change.delete);
+  if (!upserts.length && !deletes.length) return;
+
+  /* Take the link lock so a save from a browser that was offline during a
+     reconnect sees the new state before overwriting Chalkpad's counts. */
+  const [[link]] = await conn.query("SELECT state, mapped FROM portal_links WHERE user_id = ? FOR UPDATE", [userId]);
+  if (link?.state === "active" && link.mapped) {
+    const [synced] = await conn.query(
+      "SELECT id, subject_id FROM attendance WHERE user_id = ? AND synced_at IS NOT NULL FOR UPDATE", [userId]);
+    const ids = new Set(synced.map((r) => r.id));
+    const subjects = new Set(synced.map((r) => r.subject_id));
+    upserts = upserts.filter((r) => r && !ids.has(str(r.id, 40)) && !subjects.has(r.subjectId));
+    deletes = deletes.filter((id) => typeof id === "string" && !ids.has(str(id, 40)));
+  }
+  await upsertRows(conn, userId, LISTS.attendance, upserts, known);
+  await deleteRows(conn, userId, LISTS.attendance, deletes);
 }
 
 /* ---- Single-row collections ---- */
@@ -315,6 +328,7 @@ export async function applyChanges(conn, userId, changes) {
     if (name === "profile" || name === "meta" || name === "subjects" || !has(name)) continue;
     const change = changes[name] || {};
     if (name === "semesters") { await saveSemesters(conn, userId, change); continue; }
+    if (name === "attendance") { await saveAttendance(conn, userId, change, known); continue; }
     await upsertRows(conn, userId, LISTS[name], change.upsert, known);
     await deleteRows(conn, userId, LISTS[name], change.delete);
     /* A deleted task or note takes its attached files with it. */
@@ -406,9 +420,13 @@ export async function loadCollections(conn, userId) {
     ...(c.last_marked ? { lastMarked: c.last_marked } : {}),
   }));
 
-  const attendance = (await ordered("attendance")).map((a) => ({
+  const attendanceRows = await q(
+    `SELECT a.*, l.mapped AS portal_managed FROM attendance a
+     LEFT JOIN portal_links l ON l.user_id = a.user_id AND l.state = 'active'
+     WHERE a.user_id = ? ORDER BY a.position`);
+  const attendance = attendanceRows.map((a) => ({
     id: a.id, subjectId: a.subject_id, total: a.total, attended: a.attended, dl: a.dl, ml: a.ml,
-    ...(a.synced_at ? { syncedAt: fromDateTime(a.synced_at) } : {}),
+    ...(a.portal_managed && a.synced_at ? { syncedAt: fromDateTime(a.synced_at) } : {}),
   }));
 
   const cgpa = {

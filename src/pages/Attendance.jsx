@@ -374,7 +374,7 @@ export default function Attendance() {
               ) : link && link.state === "expired" ? (
                 <p className="att-card__source">
                   <Icon name="alert" size={15} />
-                  <span>Chalkpad signed Synora out, so these stopped updating.</span>
+                  <span>The Chalkpad session ended. You can edit your saved totals while you wait to reconnect.</span>
                   <button type="button" className="btn btn--primary btn--sm" onClick={openReconnect}>Reconnect</button>
                 </p>
               ) : portal.online && portal.ready && !link ? (

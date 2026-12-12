@@ -110,8 +110,9 @@ export async function tick(now = new Date()) {
     const [classes] = await pool.query(
       `SELECT c.id, TIME_FORMAT(c.start_time, '%H:%i') AS start, TIME_FORMAT(c.end_time, '%H:%i') AS end,
               DATE_FORMAT(c.last_marked, '%Y-%m-%d') AS marked, c.room, s.name, s.track_attendance AS tracked,
-              EXISTS (SELECT 1 FROM attendance a WHERE a.user_id = c.user_id AND a.subject_id = c.subject_id
-                      AND a.synced_at IS NOT NULL) AS synced
+              EXISTS (SELECT 1 FROM attendance a JOIN portal_links l ON l.user_id = a.user_id
+                      WHERE a.user_id = c.user_id AND a.subject_id = c.subject_id AND a.synced_at IS NOT NULL
+                        AND l.state = 'active' AND l.mapped = TRUE) AS synced
        FROM timetable_classes c JOIN subjects s ON s.user_id = c.user_id AND s.id = c.subject_id
        WHERE c.user_id = ? AND c.day = ? AND c.start_time IS NOT NULL`, [userId, t.day]);
     for (const c of classes) {

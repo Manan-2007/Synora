@@ -212,7 +212,7 @@ export default function PortalCard() {
         </p>
         {link.lastError && (
           <p className="text-small reminders-push" style={{ margin: 0 }}>
-            <Icon name="info" size={15} /><span>The last check couldn't reach Chalkpad. Synora tries again by itself.</span>
+            <Icon name="info" size={15} /><span>{portalMessage({ error: link.lastError })} Synora will retry automatically.</span>
           </p>
         )}
         {link.mapped ? (
@@ -275,7 +275,7 @@ export default function PortalCard() {
       <form className="stack" style={{ gap: 12 }} noValidate onSubmit={connect}>
         {link && link.state === "expired" ? (
           <p className="text-small" style={{ margin: 0 }}>
-            Chalkpad signed Synora out, so attendance has stopped updating. Sign in again to pick up where it left off.
+            Automatic updates paused when the Chalkpad session ended. You can edit your saved totals in Attendance while you wait to reconnect.
           </p>
         ) : (
           <p className="text-small muted" style={{ margin: 0 }}>
@@ -371,7 +371,7 @@ export function ReconnectDialog() {
         {step === "password" ? (
           <>
             <p className="text-small" style={{ margin: 0 }}>
-              {"Chalkpad ended Synora's session for " + (rollNo || "your roll number") + ", so attendance stopped updating. Your password brings it back; it goes to Chalkpad and isn't stored."}
+              {"The Chalkpad session for " + (rollNo || "your roll number") + " ended. Sign in again to resume automatic attendance updates."}
             </p>
             <div className="field" style={{ margin: 0 }}>
               <label className="field__label" htmlFor="reconnect-password">Chalkpad password</label>
