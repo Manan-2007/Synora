@@ -50,6 +50,12 @@ const DEFAULT_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
 const UA = (process.env.PORTAL_UA || "").trim() || DEFAULT_UA;
 const DEVICE = (process.env.PORTAL_DEVICE || "").trim() || "iOS";
 const TIMEOUT_MS = 15000;
+/* The portal's firewall turns away Vercel's servers (December 2026). With
+   PORTAL_RELAY_URL and PORTAL_RELAY_SECRET set, every portal call goes
+   through relay/relay.mjs on a machine with an ordinary home connection
+   instead (see relay/README.md). Unset, calls go straight to the portal. */
+const relayUrl = () => (process.env.PORTAL_RELAY_URL || "").trim().replace(/\/+$/, "");
+const relaySecret = () => String(process.env.PORTAL_RELAY_SECRET || "");
 
 /* A failure the app can explain. code: wrong-credentials, password-expired,
    wrong-otp, otp-expired, expired (the saved session no longer works),
@@ -70,6 +76,50 @@ function cookieHeader(cookies) {
   return Object.entries(cookies || {}).map(([k, v]) => `${k}=${v}`).join("; ");
 }
 
+const portalDown = (err) => new PortalError("portal-down", err && err.name === "TimeoutError" ? "The portal took too long to answer." : "Couldn't reach the portal.");
+
+/* One request straight to the portal. → { status, text, setCookie, headers } */
+async function sendDirect(url, headers, body) {
+  let res;
+  try {
+    res = await fetch(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (err) {
+    throw portalDown(err);
+  }
+  const text = await res.text();
+  return { status: res.status, text, headers: res.headers, setCookie: typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [] };
+}
+
+/* The same request, made by the home relay: signed with an HMAC of the
+   body and the time, so only Synora can use it. */
+async function sendViaRelay(url, headers, body) {
+  const payload = JSON.stringify({ url, headers, body });
+  const time = String(Date.now());
+  const sig = crypto.createHmac("sha256", relaySecret()).update(time + "\n" + payload).digest("hex");
+  let res;
+  try {
+    res = await fetch(relayUrl() + "/relay", {
+      method: "POST", body: payload, signal: AbortSignal.timeout(TIMEOUT_MS + 5000),
+      headers: { "Content-Type": "application/json", "X-Relay-Time": time, "X-Relay-Sig": sig },
+    });
+  } catch (err) {
+    console.error("Portal relay unreachable:", err.name);
+    throw portalDown(err);
+  }
+  let out = null;
+  try { out = await res.json(); } catch { /* not the relay's JSON */ }
+  if (res.status !== 200 || !out || typeof out.status !== "number") {
+    console.error("Portal relay refused:", res.status, out && out.error ? String(out.error).slice(0, 60) : "-");
+    throw new PortalError("portal-down", "Synora's relay couldn't make the request.");
+  }
+  const h = out.headers || {};
+  return {
+    status: out.status, text: String(out.body || ""),
+    headers: { get: (n) => h[String(n).toLowerCase()] || null },
+    setCookie: Array.isArray(out.setCookie) ? out.setCookie.map(String) : [],
+  };
+}
+
 /* POST form fields; returns { status, text, json } and folds any cookies
    the portal sets into `cookies`. A 5xx means the portal is in trouble,
    except where `allowError` says that call answers 500 by habit. */
@@ -83,19 +133,12 @@ async function post(url, fields, cookies, { allowError = false } = {}) {
     Connection: "close",
   };
   if (cookies && Object.keys(cookies).length) headers.Cookie = cookieHeader(cookies);
-  let res;
-  try {
-    res = await fetch(url, {
-      method: "POST", headers, body: new URLSearchParams(fields).toString(),
-      redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (err) {
-    throw new PortalError("portal-down", err.name === "TimeoutError" ? "The portal took too long to answer." : "Couldn't reach the portal.");
-  }
-  const text = await res.text();
+  const body = new URLSearchParams(fields).toString();
+  const viaRelay = !!(relayUrl() && relaySecret() && url !== RESOLVE_URL);
+  const res = viaRelay ? await sendViaRelay(url, headers, body) : await sendDirect(url, headers, body);
+  const text = res.text;
   if (cookies) {
-    const set = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
-    for (const c of set) {
+    for (const c of res.setCookie) {
       const pair = c.split(";")[0];
       const i = pair.indexOf("=");
       if (i > 0) cookies[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
@@ -107,9 +150,10 @@ async function post(url, fields, cookies, { allowError = false } = {}) {
      own "session expired", which comes back as JSON. */
   if (res.status === 403 && !json) {
     const h = (n) => res.headers.get(n) || "-";
+    const relayed = viaRelay ? "relay" : "direct";
     console.error("Portal blocked a request:", new URL(url).pathname, JSON.stringify({
       status: res.status, server: h("server"), cfRay: h("cf-ray"), via: h("via"), contentType: h("content-type"),
-      region: process.env.VERCEL_REGION || "-", body: text.slice(0, 200),
+      region: process.env.VERCEL_REGION || "-", path: relayed, body: text.slice(0, 200),
     }));
     throw new PortalError("blocked", "The portal turned the request away (HTTP 403).");
   }
