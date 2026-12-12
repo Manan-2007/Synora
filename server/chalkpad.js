@@ -40,14 +40,15 @@ import crypto from "node:crypto";
    colleges have their own; only this one has been checked. */
 export const SCHOOL_CODE = "800002";
 const RESOLVE_URL = "https://gdemo.schoolpad.in/mobile/getClientDetails";
-/* How Synora introduces itself to the portal: as the Chalkpad app does,
-   an Android WebView. Since December 2026 the portal's firewall turns
-   away the login call from anything that doesn't look like a browser
-   (a "Dalvik" agent got 403). PORTAL_UA in the server's environment
-   replaces it without a code change if the portal changes again. */
-const DEFAULT_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP2A.240805.005; wv) AppleWebKit/537.36 " +
-  "(KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36";
+/* How Synora introduces itself to the portal: as an iPhone's Safari, the
+   way the Presynce project signs in from a Vercel server. Since December
+   2026 the portal's firewall turns away the login call from anything that
+   doesn't look like a browser (a "Dalvik" agent got 403, and an Android
+   WebView agent didn't help). PORTAL_UA and PORTAL_DEVICE in the server's
+   environment replace these without a code change. */
+const DEFAULT_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 const UA = (process.env.PORTAL_UA || "").trim() || DEFAULT_UA;
+const DEVICE = (process.env.PORTAL_DEVICE || "").trim() || "iOS";
 const TIMEOUT_MS = 15000;
 
 /* A failure the app can explain. code: wrong-credentials, password-expired,
@@ -73,7 +74,14 @@ function cookieHeader(cookies) {
    the portal sets into `cookies`. A 5xx means the portal is in trouble,
    except where `allowError` says that call answers 500 by habit. */
 async function post(url, fields, cookies, { allowError = false } = {}) {
-  const headers = { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", Accept: "*/*" };
+  const headers = {
+    "User-Agent": UA,
+    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+    Accept: "application/json, text/javascript, */*; q=0.01",
+    "Accept-Language": "en-US,en;q=0.9",
+    Origin: "null",
+    Connection: "close",
+  };
   if (cookies && Object.keys(cookies).length) headers.Cookie = cookieHeader(cookies);
   let res;
   try {
@@ -98,7 +106,11 @@ async function post(url, fields, cookies, { allowError = false } = {}) {
   /* A firewall's page (403 with HTML, no JSON) is a block, not the portal's
      own "session expired", which comes back as JSON. */
   if (res.status === 403 && !json) {
-    console.error("Portal blocked a request:", new URL(url).pathname);
+    const h = (n) => res.headers.get(n) || "-";
+    console.error("Portal blocked a request:", new URL(url).pathname, JSON.stringify({
+      status: res.status, server: h("server"), cfRay: h("cf-ray"), via: h("via"), contentType: h("content-type"),
+      region: process.env.VERCEL_REGION || "-", body: text.slice(0, 200),
+    }));
     throw new PortalError("blocked", "The portal turned the request away (HTTP 403).");
   }
   if (res.status >= 500 && !allowError) throw new PortalError("portal-down", "The portal is having trouble (HTTP " + res.status + ").");
@@ -139,7 +151,7 @@ export async function startSignIn(rollNo, password, code = SCHOOL_CODE, device =
   const deviceUUID = /^[0-9A-F-]{36}$/.test(String(device || "")) ? device : crypto.randomUUID().toUpperCase();
   const cookies = {};
   const r = await post(`${base}/mobilev2/appLoginAuthV2`,
-    { deviceIdUUID: deviceUUID, device: "android", txtUsername: rollNo, txtPassword: password }, cookies);
+    { deviceIdUUID: deviceUUID, device: DEVICE, txtUsername: rollNo, txtPassword: password }, cookies);
   const j = r.json;
   if (!j) throw new PortalError("unexpected", "The portal's answer wasn't readable.");
   const status = String(j.status ?? "");
@@ -245,7 +257,7 @@ function isExpiredReply(r) {
 }
 
 const commonPage = (session, id, token, sessionId, cookies) => post(`${session.base}/mobilev2/commonPage`, {
-  commonObj: "", commonPageId: String(id), device: "android",
+  commonObj: "", commonPageId: String(id), device: DEVICE,
   userId: session.userId, sessionId: sessionId || session.sessionId, roleId: session.roleId,
   securityToken: token, deviceIdUUID: session.deviceUUID,
 }, cookies);
@@ -277,7 +289,7 @@ export async function fetchAttendance(session, sessionId) {
 export async function listSessions(session) {
   const r = await post(`${session.base}/mobilev2/getAllSession`, {
     userId: session.userId, roleId: session.roleId, sessionId: session.sessionId, apiKey: session.apiKey || "",
-    securityToken: session.tokens[0], deviceIdUUID: session.deviceUUID, device: "android",
+    securityToken: session.tokens[0], deviceIdUUID: session.deviceUUID, device: DEVICE,
   }, { ...session.cookies });
   let list = r.json;
   if (!list) { try { list = JSON.parse(r.text.trim()); } catch { list = null; } }   // the reply starts with blank lines
