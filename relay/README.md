@@ -58,6 +58,14 @@ as before.
 
 ## What it will and won't do
 
+The request and the reply are sealed (AES-256-GCM, key derived from the shared secret; see
+`relay/seal.mjs`), so the tunnel in between (ngrok, Cloudflare) sees only ciphertext: no password,
+session token or page. It can still see that requests happen, when, and roughly how large.
+Synora and the relay must run the same version: update the relay (`git pull`, then
+`sudo systemctl restart synora-relay`) **before** deploying Synora, because an old relay can't
+read sealed requests. Rotate the secret by changing it in `/etc/synora-relay.env` and in Vercel,
+then restarting the relay and redeploying.
+
 Every request needs a valid HMAC signature and a timestamp within a minute. It only calls https
 hosts ending in `.codebrigade.in`, only under `/mobilev2/` and `/chalkpadpro/`, and forwards only
 a short list of headers. It never logs request or reply bodies (passwords pass straight through),

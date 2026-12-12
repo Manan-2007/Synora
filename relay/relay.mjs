@@ -8,6 +8,9 @@
 
      - every request must carry an HMAC signature (RELAY_SECRET) and
        a fresh timestamp, so strangers and replays are refused;
+     - the request and the reply are sealed (AES-256-GCM, key from the
+       same secret), so the tunnel in between (ngrok and the like) sees
+       only ciphertext, never a password or a session token;
      - it only talks to https hosts ending in RELAY_ALLOWED_HOST
        (default ".codebrigade.in"), and only to the /mobilev2/ and
        /chalkpadpro/ paths Synora uses;
@@ -23,6 +26,7 @@
 
 import http from "node:http";
 import crypto from "node:crypto";
+import { seal, open } from "./seal.mjs";
 
 const SECRET = String(process.env.RELAY_SECRET || "");
 const PORT = Number(process.env.RELAY_PORT) || 8787;
@@ -100,8 +104,9 @@ async function handle(req, res) {
   try { raw = await readBody(req); } catch { return send(res, 413, { error: "too large" }); }
   if (!signatureOk(req.headers["x-relay-time"], req.headers["x-relay-sig"], raw)) return send(res, 401, { error: "unauthorised" });
 
+  const time = String(req.headers["x-relay-time"]);
   let job;
-  try { job = JSON.parse(raw); } catch { return send(res, 400, { error: "bad request" }); }
+  try { job = open(SECRET, JSON.parse(raw).e, "req:" + time); } catch { return send(res, 400, { error: "bad request" }); }
   const target = allowedTarget(job && job.url);
   if (!target || typeof job.body !== "string") return send(res, 403, { error: "target not allowed" });
 
@@ -119,7 +124,7 @@ async function handle(req, res) {
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_REPLY_BYTES) return send(res, 502, { error: "reply too large" });
     console.log(new Date().toISOString(), "POST", target.pathname, r.status);
-    send(res, 200, {
+    send(res, 200, { e: seal(SECRET, {
       status: r.status,
       headers: {
         server: r.headers.get("server") || "", via: r.headers.get("via") || "",
@@ -127,7 +132,7 @@ async function handle(req, res) {
       },
       setCookie: typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : [],
       body: buf.toString("utf8"),
-    });
+    }, "res:" + time) });
   } catch (err) {
     console.log(new Date().toISOString(), "POST", target.pathname, err.name === "TimeoutError" ? "timeout" : "unreachable");
     send(res, 502, { error: err.name === "TimeoutError" ? "portal timeout" : "portal unreachable" });

@@ -35,6 +35,7 @@
    ========================================================= */
 
 import crypto from "node:crypto";
+import { seal, open } from "../relay/seal.mjs";
 
 /* CUIET's code on the login page ("Mobile App Code"). Other Chalkpad
    colleges have their own; only this one has been checked. */
@@ -90,26 +91,33 @@ async function sendDirect(url, headers, body) {
   return { status: res.status, text, headers: res.headers, setCookie: typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [] };
 }
 
-/* The same request, made by the home relay: signed with an HMAC of the
-   body and the time, so only Synora can use it. */
+/* The same request, made by the home relay. The request is sealed (so the
+   tunnel in between can't read a password) and signed with an HMAC of the
+   sealed body and the time, so only Synora can use the relay; the reply
+   comes back sealed too. See relay/seal.mjs. */
 async function sendViaRelay(url, headers, body) {
-  const payload = JSON.stringify({ url, headers, body });
+  const secret = relaySecret();
   const time = String(Date.now());
-  const sig = crypto.createHmac("sha256", relaySecret()).update(time + "\n" + payload).digest("hex");
+  const payload = JSON.stringify({ e: seal(secret, { url, headers, body }, "req:" + time) });
+  const sig = crypto.createHmac("sha256", secret).update(time + "\n" + payload).digest("hex");
   let res;
   try {
     res = await fetch(relayUrl() + "/relay", {
       method: "POST", body: payload, signal: AbortSignal.timeout(TIMEOUT_MS + 5000),
-      headers: { "Content-Type": "application/json", "X-Relay-Time": time, "X-Relay-Sig": sig },
+      headers: { "Content-Type": "application/json", "X-Relay-Time": time, "X-Relay-Sig": sig, "ngrok-skip-browser-warning": "1" },
     });
   } catch (err) {
     console.error("Portal relay unreachable:", err.name);
     throw portalDown(err);
   }
+  let reply = null;
+  try { reply = await res.json(); } catch { /* not the relay's JSON */ }
   let out = null;
-  try { out = await res.json(); } catch { /* not the relay's JSON */ }
-  if (res.status !== 200 || !out || typeof out.status !== "number") {
-    console.error("Portal relay refused:", res.status, out && out.error ? String(out.error).slice(0, 60) : "-");
+  if (res.status === 200 && reply && typeof reply.e === "string") {
+    try { out = open(secret, reply.e, "res:" + time); } catch { /* wrong secret, or the reply was altered */ }
+  }
+  if (!out || typeof out.status !== "number") {
+    console.error("Portal relay refused:", res.status, reply && reply.error ? String(reply.error).slice(0, 60) : "-");
     throw new PortalError("portal-down", "Synora's relay couldn't make the request.");
   }
   const h = out.headers || {};
