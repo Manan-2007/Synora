@@ -85,15 +85,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const KEY_RE = /^[0-9a-f]{1,64}$/;
 
 
-/* Slows down password guessing: at most 20 sign-in / sign-up attempts per
-   IP address every 10 minutes. On Vercel each running instance counts on
+/* Slows down password guessing: at most 400 sign-in / sign-up attempts per
+   IP address every 10 minutes (a whole class shares the college Wi-Fi's one
+   address; each roll number is still capped separately, see guardRoll). On Vercel each running instance counts on
    its own, so this is a speed bump, not a wall. */
+const IP_ATTEMPTS = 400;
 const attempts = new Map();
 function rateLimit(req, res, next) {
   const ip = (req.get("x-forwarded-for") || req.ip || "").split(",")[0].trim();
   const now = Date.now();
   const recent = (attempts.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
-  if (recent.length >= 20) return res.status(429).json({ error: "too-many-attempts" });
+  if (recent.length >= IP_ATTEMPTS) return res.status(429).json({ error: "too-many-attempts" });
   recent.push(now);
   if (attempts.size > 10000) attempts.clear();   // never let the map grow without bound
   attempts.set(ip, recent);
@@ -103,7 +105,7 @@ function rateLimit(req, res, next) {
 /* Sign-ups are limited twice over: per address (above), and for the whole
    site per hour, counted in the database so every serverless instance
    shares the same limit. */
-const SIGNUPS_PER_HOUR = 60;
+const SIGNUPS_PER_HOUR = 600;
 
 const newToken = () => crypto.randomBytes(32).toString("hex");
 
