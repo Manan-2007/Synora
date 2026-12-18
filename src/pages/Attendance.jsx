@@ -325,6 +325,12 @@ export default function Attendance() {
   const val = data.overall;
   const below = val !== null && val < data.target;
   const color = val === null ? "var(--color-secondary)" : below ? "var(--status-high)" : "var(--status-low)";
+  /* A good overall can hide one subject under target, so the header also
+     counts those (skipping subjects whose classes have ended, as Home does). */
+  const atRisk = rows.filter((r) => {
+    const to = markedTo(r.subjectId);
+    return !(to && finished(to)) && analyse(r).status === "danger";
+  }).map((r) => (store.subjects.byId(r.subjectId) || {}).name).filter(Boolean);
 
   return (
     <>
@@ -339,12 +345,16 @@ export default function Attendance() {
               value={val === null ? "—" : val.toFixed(0) + "%"} label="overall" />
             <div style={{ flex: 1, minWidth: 220 }}>
               <p style={{ fontFamily: "var(--font-heading)", fontSize: "1.1rem", fontWeight: 700 }}>
-                {val === null ? "No classes recorded yet" : below ? "Below your " + data.target + "% target" : "On track"}
+                {val === null ? "No classes recorded yet"
+                  : below ? "Below your " + data.target + "% target"
+                  : atRisk.length ? atRisk.length + (atRisk.length === 1 ? " subject" : " subjects") + " below " + data.target + "%"
+                  : "On track"}
               </p>
               <p className="muted text-small" style={{ marginTop: 4 }}>
                 {linked && val === null ? "Chalkpad hasn't recorded any classes yet."
                   : val === null ? "Use the + buttons below as classes happen."
                   : below ? "Attend upcoming classes to pull your average back up."
+                  : atRisk.length ? "Overall you're above target, but " + listPhrase(atRisk) + (atRisk.length === 1 ? " needs" : " need") + " more classes."
                   : "Nice — you're keeping above target across your subjects."}
               </p>
               <p className="text-small muted" style={{ marginTop: 12 }}>
