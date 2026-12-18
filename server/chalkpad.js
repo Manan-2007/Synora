@@ -97,6 +97,7 @@ async function sendDirect(url, headers, body) {
    comes back sealed too. See relay/seal.mjs. */
 async function sendViaRelay(url, headers, body) {
   const secret = relaySecret();
+  const began = Date.now();
   const time = String(Date.now());
   const payload = JSON.stringify({ e: seal(secret, { url, headers, body }, "req:" + time) });
   const sig = crypto.createHmac("sha256", secret).update(time + "\n" + payload).digest("hex");
@@ -120,6 +121,10 @@ async function sendViaRelay(url, headers, body) {
     console.error("Portal relay refused:", res.status, reply && reply.error ? String(reply.error).slice(0, 60) : "-");
     throw new PortalError("portal-down", "Synora's relay couldn't make the request.");
   }
+  /* total = the whole trip; portal = how long the portal itself took, as the
+     relay timed it. The difference is the tunnel and the home connection. */
+  const total = Date.now() - began;
+  if (total > 4000) console.warn("Portal relay slow:", new URL(url).pathname, JSON.stringify({ totalMs: total, portalMs: Number(out.ms) || null, bytes: String(out.body || "").length }));
   const h = out.headers || {};
   return {
     status: out.status, text: String(out.body || ""),

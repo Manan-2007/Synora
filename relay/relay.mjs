@@ -16,7 +16,8 @@
        /chalkpadpro/ paths Synora uses;
      - it forwards a short list of headers, nothing else;
      - it makes at most RELAY_MAX_PER_MIN requests a minute and
-       RELAY_CONCURRENCY at a time, so it never leans on the portal;
+       RELAY_CONCURRENCY at a time (extra ones queue briefly), so it
+       never leans on the portal;
      - it never logs a request or reply body, only method, path and
        status. Passwords pass straight through.
 
@@ -34,7 +35,9 @@ const HOST = process.env.RELAY_BIND || "127.0.0.1";
 const ALLOWED_HOST = String(process.env.RELAY_ALLOWED_HOST || ".codebrigade.in").toLowerCase();
 const ALLOWED_PATHS = ["/mobilev2/", "/chalkpadpro/"];
 const MAX_PER_MIN = Number(process.env.RELAY_MAX_PER_MIN) || 60;
-const CONCURRENCY = Number(process.env.RELAY_CONCURRENCY) || 2;
+const CONCURRENCY = Number(process.env.RELAY_CONCURRENCY) || 3;
+/* A request over either limit waits its turn, up to this long, before it is refused. */
+const QUEUE_MS = Number(process.env.RELAY_QUEUE_MS) || 20000;
 const SKEW_MS = 60 * 1000;
 const UPSTREAM_TIMEOUT_MS = 15000;
 const MAX_REQUEST_BYTES = 64 * 1024;
@@ -69,14 +72,21 @@ export function allowedTarget(raw) {
   return u;
 }
 
-/* A window of the last minute's request times, and a count in flight. */
+/* A window of the last minute's request times, and a count in flight.
+   A request over a limit waits (a sync makes several calls in a row, and
+   the nightly job runs a few syncs at once); only one that would wait
+   longer than QUEUE_MS is turned away. → true once it may go ahead. */
 const recent = [];
 let inFlight = 0;
-function admit(now = Date.now()) {
-  while (recent.length && now - recent[0] > 60000) recent.shift();
-  if (recent.length >= MAX_PER_MIN || inFlight >= CONCURRENCY) return false;
-  recent.push(now);
-  return true;
+async function admit() {
+  const deadline = Date.now() + QUEUE_MS;
+  for (;;) {
+    const now = Date.now();
+    while (recent.length && now - recent[0] > 60000) recent.shift();
+    if (recent.length < MAX_PER_MIN && inFlight < CONCURRENCY) { recent.push(now); inFlight++; return true; }
+    if (now >= deadline) return false;
+    await new Promise((r) => setTimeout(r, 25));
+  }
 }
 
 const readBody = (req) => new Promise((resolve, reject) => {
@@ -115,17 +125,18 @@ async function handle(req, res) {
     if (FORWARD.has(String(k).toLowerCase()) && typeof v === "string" && v.length < 4096) headers[k] = v;
   }
 
-  if (!admit()) return send(res, 429, { error: "slow down" });
-  inFlight++;
+  if (!(await admit())) return send(res, 429, { error: "slow down" });
+  const started = Date.now();
   try {
     const r = await fetch(target, {
       method: "POST", headers, body: job.body, redirect: "manual", signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_REPLY_BYTES) return send(res, 502, { error: "reply too large" });
-    console.log(new Date().toISOString(), "POST", target.pathname, r.status);
+    const ms = Date.now() - started;
+    console.log(new Date().toISOString(), "POST", target.pathname, r.status, ms + "ms");
     send(res, 200, { e: seal(SECRET, {
-      status: r.status,
+      status: r.status, ms,
       headers: {
         server: r.headers.get("server") || "", via: r.headers.get("via") || "",
         "cf-ray": r.headers.get("cf-ray") || "", "content-type": r.headers.get("content-type") || "",
@@ -134,7 +145,7 @@ async function handle(req, res) {
       body: buf.toString("utf8"),
     }, "res:" + time) });
   } catch (err) {
-    console.log(new Date().toISOString(), "POST", target.pathname, err.name === "TimeoutError" ? "timeout" : "unreachable");
+    console.log(new Date().toISOString(), "POST", target.pathname, err.name === "TimeoutError" ? "timeout" : "unreachable", (Date.now() - started) + "ms");
     send(res, 502, { error: err.name === "TimeoutError" ? "portal timeout" : "portal unreachable" });
   } finally {
     inFlight--;
