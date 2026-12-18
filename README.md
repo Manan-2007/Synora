@@ -224,25 +224,56 @@ college, built around students' feedback that attendance is what they open it fo
 
 ## ✦ A tour of the app
 
-The screens below come from the live app, signed in to the demo account. They were taken in October
-2026, before the December redesign of Home, Attendance and Tasks; the [live site](https://synora-v1.vercel.app/)
-shows the current look.
+The screens below come from the app signed in to the demo account. Its Chalkpad link, register and
+grade card are **sample data** made up for the screenshots: a real account shows the student's own.
 
 <table>
 <tr>
 <td width="50%">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/dashboard.webp">
-  <img alt="Dashboard" src="docs/screenshots/light/dashboard.webp">
+  <img alt="Home" src="docs/screenshots/light/dashboard.webp">
 </picture>
-<p align="center"><b>Dashboard</b>: greeting, streak, today's tasks, progress and calendar</p>
+<p align="center"><b>Home</b>: attendance first, today's classes marked safe to skip or not, tasks due soon</p>
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tasks.webp">
-  <img alt="Tasks" src="docs/screenshots/light/tasks.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/attendance.webp">
+  <img alt="Attendance" src="docs/screenshots/light/attendance.webp">
 </picture>
-<p align="center"><b>Tasks</b>: grouped by date, with repeats and checklists</p>
+<p align="center"><b>Attendance</b>: synced from Chalkpad, with DL / ML and what you can still miss</p>
+</td>
+</tr>
+<tr>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/planner.webp">
+  <img alt="Bunk planner" src="docs/screenshots/light/planner.webp">
+</picture>
+<p align="center"><b>Bunk planner</b>: tap class days to attend or bunk and watch the percentage move</p>
+</td>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/register.webp">
+  <img alt="Attendance register" src="docs/screenshots/light/register.webp">
+</picture>
+<p align="center"><b>Register</b>: every class, day by day, with the absent days a tap away</p>
+</td>
+</tr>
+<tr>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/calendar.webp">
+  <img alt="Calendar" src="docs/screenshots/light/calendar.webp">
+</picture>
+<p align="center"><b>Calendar</b>: deadlines and classes; tap a day to see what was marked</p>
+</td>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/holiday.webp">
+  <img alt="Holiday planner" src="docs/screenshots/light/holiday.webp">
+</picture>
+<p align="center"><b>Holiday planner</b>: pick days off and see what they do to each subject</p>
 </td>
 </tr>
 <tr>
@@ -251,33 +282,24 @@ shows the current look.
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/timetable.webp">
   <img alt="Timetable" src="docs/screenshots/light/timetable.webp">
 </picture>
-<p align="center"><b>Timetable</b>: the week board, or scan it from a photo</p>
+<p align="center"><b>Timetable</b>: the week board, filled in from the register</p>
 </td>
-<td>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/calendar.webp">
-  <img alt="Calendar" src="docs/screenshots/light/calendar.webp">
-</picture>
-<p align="center"><b>Calendar</b>: month or week, exportable as <code>.ics</code></p>
-</td>
-</tr>
-<tr>
 <td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/cgpa.webp">
   <img alt="CGPA" src="docs/screenshots/light/cgpa.webp">
 </picture>
-<p align="center"><b>CGPA</b>: grades in, credit-weighted CGPA out</p>
-</td>
-<td>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/attendance.webp">
-  <img alt="Attendance" src="docs/screenshots/light/attendance.webp">
-</picture>
-<p align="center"><b>Attendance</b>: what you can miss, what you must attend</p>
+<p align="center"><b>CGPA</b>: official results from the grade card, plus a what-if for this semester</p>
 </td>
 </tr>
 <tr>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tasks.webp">
+  <img alt="Tasks" src="docs/screenshots/light/tasks.webp">
+</picture>
+<p align="center"><b>Tasks</b>: one To do / Done switch, grouped by deadline</p>
+</td>
 <td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/notes.webp">
@@ -285,6 +307,8 @@ shows the current look.
 </picture>
 <p align="center"><b>Notes</b>: Markdown, with checklists that tick</p>
 </td>
+</tr>
+<tr>
 <td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/focus.webp">
@@ -292,21 +316,12 @@ shows the current look.
 </picture>
 <p align="center"><b>Focus</b>: Pomodoro timer and where the week's time went</p>
 </td>
-</tr>
-<tr>
 <td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/search.webp">
   <img alt="Search with Command K" src="docs/screenshots/light/search.webp">
 </picture>
 <p align="center"><b>⌘K search</b>: tasks, notes, subjects, pages and actions</p>
-</td>
-<td>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/semesters.webp">
-  <img alt="Semester history" src="docs/screenshots/light/semesters.webp">
-</picture>
-<p align="center"><b>Semester history</b>: SGPA trend and overall CGPA</p>
 </td>
 </tr>
 <tr>
@@ -322,13 +337,13 @@ shows the current look.
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/onboarding.webp">
   <img alt="Onboarding" src="docs/screenshots/light/onboarding.webp">
 </picture>
-<p align="center"><b>Onboarding</b>: six short steps to make it yours</p>
+<p align="center"><b>Onboarding</b>: five short steps, starting with your photo</p>
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>More screens</b>: sign-in, notifications and settings</summary>
+<summary><b>More screens</b>: sign-in, notifications, settings and feedback</summary>
 <br>
 <table>
 <tr>
@@ -337,7 +352,7 @@ shows the current look.
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/login.webp">
   <img alt="Sign in" src="docs/screenshots/light/login.webp">
 </picture>
-<p align="center"><b>Sign in</b>, with the one-click demo account</p>
+<p align="center"><b>Sign in</b> with your roll number, or the one-click demo account</p>
 </td>
 <td width="50%">
 <picture>
@@ -353,9 +368,15 @@ shows the current look.
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/settings.webp">
   <img alt="Settings" src="docs/screenshots/light/settings.webp">
 </picture>
-<p align="center"><b>Settings</b>: profile, subjects and colours, reminders, password</p>
+<p align="center"><b>Settings</b>: profile, class, subjects and colours, reminders</p>
 </td>
-<td></td>
+<td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/feedback.webp">
+  <img alt="Feedback" src="docs/screenshots/light/feedback.webp">
+</picture>
+<p align="center"><b>Feedback</b>: tell the team what's broken or what you'd like</p>
+</td>
 </tr>
 </table>
 </details>
@@ -367,7 +388,19 @@ shows the current look.
 <td width="20%">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/phone-dashboard.webp">
-  <img alt="Dashboard on a phone" src="docs/screenshots/light/phone-dashboard.webp">
+  <img alt="Home on a phone" src="docs/screenshots/light/phone-dashboard.webp">
+</picture>
+</td>
+<td width="20%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/phone-attendance.webp">
+  <img alt="Attendance on a phone" src="docs/screenshots/light/phone-attendance.webp">
+</picture>
+</td>
+<td width="20%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/phone-timetable.webp">
+  <img alt="Timetable as day cards on a phone" src="docs/screenshots/light/phone-timetable.webp">
 </picture>
 </td>
 <td width="20%">
@@ -378,29 +411,17 @@ shows the current look.
 </td>
 <td width="20%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/phone-timetable.webp">
-  <img alt="Timetable on a phone" src="docs/screenshots/light/phone-timetable.webp">
-</picture>
-</td>
-<td width="20%">
-<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/phone-cgpa.webp">
   <img alt="CGPA on a phone" src="docs/screenshots/light/phone-cgpa.webp">
 </picture>
 </td>
-<td width="20%">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/phone-focus.webp">
-  <img alt="Focus timer on a phone" src="docs/screenshots/light/phone-focus.webp">
-</picture>
-</td>
 </tr>
 <tr>
-<td align="center"><sub>Dashboard</sub></td>
-<td align="center"><sub>Tasks</sub></td>
+<td align="center"><sub>Home</sub></td>
+<td align="center"><sub>Attendance</sub></td>
 <td align="center"><sub>Timetable as day cards</sub></td>
-<td align="center"><sub>CGPA with compact grades</sub></td>
-<td align="center"><sub>Focus timer</sub></td>
+<td align="center"><sub>Tasks</sub></td>
+<td align="center"><sub>CGPA</sub></td>
 </tr>
 </table>
 
@@ -1144,7 +1165,6 @@ database is back, without asking you to sign in again.
 - [x] **Chalkpad:** roll-number sign-in, attendance sync, register, grade card, every stream
 - [x] **Timetable from the college PDF**, and learned from the register
 - [x] **Bunk planner, holiday planner, attendance-first Home, in-app feedback**
-- [ ] **New screenshots** of the December redesign
 - [ ] **Syllabus tracker:** topic-by-topic progress inside each subject
 - [ ] **Contact form delivery:** send *Get in touch* messages by email
 - [ ] **Data export:** download your whole workspace as a file
