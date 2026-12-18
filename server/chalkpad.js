@@ -60,7 +60,8 @@ const relaySecret = () => String(process.env.PORTAL_RELAY_SECRET || "");
 
 /* A failure the app can explain. code: wrong-credentials, password-expired,
    wrong-otp, otp-expired, expired (the saved session no longer works),
-   portal-down, blocked (the portal's firewall turned the request away:
+   portal-down, otp-not-sent (the portal answered "send an OTP" but flagged
+   the request with integrityBlocked and sent none), blocked (the portal's firewall turned the request away:
    not the student's fault, and not a sign the session ended), unexpected. */
 export class PortalError extends Error {
   constructor(code, message) {
@@ -221,6 +222,13 @@ export async function startSignIn(rollNo, password, code = SCHOOL_CODE, device =
 
   const pending = { base, code, deviceUUID, cookies, ...userPart(user), profile: profilePart(user), startedAt: Date.now() };
   if (status === "1") return { otp: false, session: await finish(pending, user) };
+  /* December 2026: the portal answers status "4" (the app would show its OTP box)
+     but, for requests it flags with integrityBlocked, sends no email and gives no
+     address. Say so, rather than leave the student waiting for mail. */
+  if (String(j.integrityBlocked ?? "") === "1") {
+    console.error("Portal sent no OTP:", JSON.stringify({ integrityBlocked: String(j.integrityBlocked), hasAddress: !!j.mobileString }));
+    throw new PortalError("otp-not-sent", "The portal flagged the request and sent no code.");
+  }
   /* mobileString is the masked address the OTP went to (e.g. "man****@…"). */
   return { otp: true, pending, hint: String(j.mobileString || "").slice(0, 80) };
 }

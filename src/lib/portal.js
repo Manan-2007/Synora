@@ -136,6 +136,7 @@ export const MESSAGES = {
   "wrong-otp": "That code didn't work. Use the newest email from the college.",
   "otp-expired": "That sign-in timed out. Start again for a fresh code.",
   "portal-down": "Couldn't reach Chalkpad just now. Try again in a few minutes.",
+  "otp-not-sent": "Chalkpad didn't send a verification code for this sign-in, so there's nothing to wait for. Try again later, or ask your college's Chalkpad support. Your password was not saved.",
   blocked: "Chalkpad is blocking requests from Synora right now. Try again later.",
   "portal-not-set-up": "Chalkpad sync isn't switched on for this site yet.",
   "too-many-attempts": "Too many tries. Wait ten minutes, then try again.",
