@@ -66,6 +66,10 @@ const d = Array.isArray(j.data) ? j.data[0] : j.data;
 console.log("status:", clean(j.status), "| verificationStatus:", clean(j.verificationStatus));
 console.log("mobileString (where the code went):", clean(j.mobileString));
 console.log("message:", clean(j.error || j.validation || j.message));
+/* The short top-level fields (flags, status words), never the data object. */
+for (const [k, val] of Object.entries(j)) {
+  if (k !== "data" && (val === null || ["string", "number", "boolean"].includes(typeof val))) console.log("  " + k + " =", JSON.stringify(typeof val === "string" ? clean(val) : val));
+}
 console.log("top-level keys:", Object.keys(j).join(", "));
 console.log("data keys:", d && typeof d === "object" ? Object.keys(d).join(", ") : "(none)");
 console.log("\nNow check the inbox and junk folder for a Chalkpad code (give it a few minutes), then tell Claude: variant + arrived yes/no.");
