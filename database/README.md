@@ -18,7 +18,7 @@ timetable, attendance, grades, past semesters, focus sessions, achievements and 
  Browser (React app)            Vercel (Singapore)                    TiDB Cloud (Singapore)
 ┌──────────────────────┐ /api/* ┌──────────────────────────────┐ SQL  ┌──────────────────┐
 │ localStorage         │ ─────► │ API: serverless function     │ ───► │ MySQL: `synora`  │
-│ (the working copy)   │ ◄───── │ api/index.js → server/app.js │ ◄─── │ 20 tables        │
+│ (the working copy)   │ ◄───── │ api/index.js → server/app.js │ ◄─── │ 25 tables        │
 └──────────────────────┘  JSON  └──────────────────────────────┘ TLS  └──────────────────┘
                                                                               ▲
                                                            MySQL Workbench connects here too
@@ -79,7 +79,7 @@ quota ran out, the database would slow down until the next month rather than sto
 2. Open the connection, then **File → Open SQL Script…** → `database/schema.sql`.
 3. Click the **⚡ lightning bolt**, or press **⌘ ⇧ ↵** (Mac) / **Ctrl + Shift + Enter**
    (Windows). The *Output* panel should show only green ticks.
-4. In the **Navigator → Schemas** tab, click **↻ refresh**. **`synora`** appears with 20 tables.
+4. In the **Navigator → Schemas** tab, click **↻ refresh**. **`synora`** appears with 25 tables.
 
 `schema.sql` is safe to run again later. It never deletes data.
 

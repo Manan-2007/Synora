@@ -9,7 +9,9 @@
 
 ### One calm home for everything you're studying
 
-Tasks, timetable, notes, a focus timer, CGPA, attendance and achievements, in a single quiet workspace.
+Sign in with your college roll number and your attendance, timetable and grade card fill themselves in
+from the college portal. Plan your bunks, track your CGPA, and keep tasks, notes and a focus timer
+beside them, in one quiet workspace.
 
 <br>
 
@@ -43,6 +45,7 @@ Tasks, timetable, notes, a focus timer, CGPA, attendance and achievements, in a 
 <div align="center">
 
 **[What it is](#-what-is-synora)** ·
+**[What's new](#-whats-new-december-2026)** ·
 **[Features](#-features)** ·
 **[Screens](#-a-tour-of-the-app)** ·
 **[Architecture](#-architecture)** ·
@@ -63,26 +66,48 @@ attendance percentages scribbled in notebooks, grades on buried spreadsheets, ti
 gallery screenshots. When the pieces live apart, deadlines become Thursday-night surprises and
 attendance drops below the cut-off before anyone notices.
 
-**Synora brings it all into one calm workspace.** It answers *"What do I need to focus on today?"*
-at a glance, with no ads, no subscriptions and no visual noise. The subject list sits at the centre:
-the timetable, attendance, grades and tasks all point at it, so renaming a subject once updates it
-everywhere.
+**Synora brings it all into one calm workspace.** It answers *"Can I skip this class, and what do I
+need to focus on today?"* at a glance, with no ads, no subscriptions and no visual noise. Students at
+CUIET (any stream, any semester) sign in with their roll number and Chalkpad password: Synora then reads
+their attendance, register, subjects and grade card from the college portal by itself. The subject list
+sits at the centre: the timetable, attendance, grades and tasks all point at it, so renaming a subject
+once updates it everywhere.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "primaryColor": "#EEF2EF", "primaryTextColor": "#22252B", "primaryBorderColor": "#53655C", "lineColor": "#8A968F"}}}%%
 flowchart LR
+    CP[["Chalkpad<br/>college portal"]] -.->|"attendance · register ·<br/>subjects · grade card"| S
     S(["Your subjects<br/>the single source of truth"])
     S --> T["Tasks &<br/>deadlines"]
     S --> W["Timetable &<br/>calendar"]
     S --> N["Quick<br/>notes"]
-    S --> A["Attendance<br/>calculator"]
-    S --> G["CGPA<br/>estimator"]
-    T & W & A & G --> D(["Dashboard<br/>your day at a glance"])
+    S --> A["Attendance<br/>& bunk planner"]
+    S --> G["CGPA &<br/>grade card"]
+    T & W & A & G --> D(["Home<br/>attendance first"])
     classDef hub fill:#53655C,stroke:#43524A,color:#FFFFFF
     classDef out fill:#22252B,stroke:#22252B,color:#EDEFF1
     class S hub
     class D out
 ```
+
+---
+
+## ✦ What's new (December 2026)
+
+Synora started as a general study planner. In December it became an attendance-first app for the
+college, built around students' feedback that attendance is what they open it for:
+
+- **Sign in with your roll number:** no sign-up form; Chalkpad checks the password the first time.
+- **Attendance syncs from Chalkpad** every couple of hours, with the full **register** (every class,
+  day by day) and the **grade card** (official SGPA / CGPA).
+- **Open to every stream:** course, semester, subjects and credits come from Chalkpad (BE, BBA,
+  B.Pharm, MBA, BA-JMC, …), with your Chalkpad photo as an optional avatar.
+- **The timetable fills itself:** Synora learns each subject's week from the register.
+- **One-calendar bunk planner** per subject, and a **holiday planner** on the calendar.
+- **A simpler Home:** attendance first, then today's classes ("Safe to skip" / "Don't skip").
+- **Simpler tasks:** one *To do / Done* switch, grouped by deadline.
+- **In-app feedback** that reaches the team, with replies in your notifications.
+- A **landing page** made of real Synora screens instead of stock photos.
 
 ---
 
@@ -93,7 +118,8 @@ flowchart LR
 <td width="50%" valign="top">
 
 ### 📋 Tasks & assignments
-- Subject, deadline, **4 priorities** (critical → low) and **3 statuses**, grouped live into *Today*, *Upcoming*, *Overdue* and *Completed*.
+- Subject, deadline and **4 priorities** (critical → low). One **To do / Done** switch, always in deadline order, grouped *Overdue*, *Today*, *Tomorrow*, *This week*, *Later* and *No date*.
+- Slim rows (title plus one quiet line); tap a task to open it. Search appears once there are eight or more.
 - **Repeating tasks** (daily, weekly, monthly): finish one and the next is queued for you.
 - A **checklist** inside any task, tickable straight from the list.
 - **Attach photos, PDFs and documents**: a photo of the board, the assignment sheet.
@@ -103,8 +129,10 @@ flowchart LR
 
 ### 🗓️ Timetable & calendar
 - **This week's timetable, straight from the college PDF:** every weekend Synora asks whether next week's timetable is the same (on the dashboard, and as a Friday-evening notification). If it changed, pick the college's class-wise PDF (aSc Timetables): Synora reads it on your device, exactly and without AI, opens straight on your class (e.g. CSE-AIML 3G3, saved in your profile), counts labs as their subject (SDE Lab is SDE, as on Chalkpad), joins back-to-back slots, and shows the week for checking before it's saved. A photo or other PDF still works through the AI scanner.
+- **Fills itself from the register:** for a Chalkpad account Synora learns each subject's week from the classes actually held (the most common count and periods per weekday, ignoring the odd makeup Saturday) and keeps the timetable up to date after every sync, until you edit or import one yourself.
 - A real week board: classes sized by their times, a line for *now*, and a colour for every subject. Day cards on phones.
-- A **month or week** calendar with every deadline and class on its day.
+- A **month or week** calendar with every deadline and class on its day. **Tap a day** to see its classes: past days show what Chalkpad marked (present, absent, leave), days ahead come from the timetable.
+- **Plan a holiday:** pick the first and last day off and every subject shows the classes it misses, its attendance before and after, and whether it stays above the target.
 - **Export to your calendar** as an `.ics` file (Google, Apple, Outlook): deadlines plus weekly classes.
 
 </td>
@@ -113,6 +141,7 @@ flowchart LR
 <td valign="top">
 
 ### 🎓 CGPA across semesters
+- **Official results from Chalkpad's grade card:** CGPA, SGPA for every semester and the grades per subject, with a **what-if** for this semester's grades and a target CGPA. Your guesses never touch the real CGPA.
 - Credit-weighted on the 10-point scale: **Σ(credits × grade point) ÷ Σ(credits)**, with `E1` / `E2` / `E3` failures at 0 points.
 - **Semester history:** SGPA for every semester, a trend chart, and the **overall CGPA** across all of them.
 - **"What grade do I need?"**: type a target CGPA and see the average you need in the subjects still ungraded.
@@ -121,10 +150,12 @@ flowchart LR
 </td>
 <td valign="top">
 
-### 📊 Attendance calculator
-- **Fills itself in from Chalkpad** (CUIET): connect once in Settings (roll number, password, the emailed OTP) and Synora reads your attendance from the college portal every couple of hours, tells you what changed ("DBMS · Mon 1 Dec: present ×2"), and stops asking. Each subject has a **planner** (every upcoming class day from your timetable, marked Go, Skip or No class, with where your percentage lands and how many you can still skip) and a **day-by-day calendar** of the register; **CGPA shows your official results** from the grade card with a what-if for this semester's grades; and a new semester is picked up by itself. The password is never stored. ([database/README.md](database/README.md), part 9)
-- One-tap **+ / −** per subject, and exactly how many classes you can **safely miss** or **must attend** to reach your target.
-- **"Did you attend?"**: for subjects Chalkpad doesn't fill in, a notification after each class in your timetable asks (Attended / Missed buttons). One tap updates the count, **by the hour**: a 2-hour lab counts as 2 classes, the way colleges count attendance.
+### 📊 Attendance & bunk planner
+- **Fills itself in from Chalkpad** (CUIET): the same sign-in that makes your account links the portal, and Synora reads your attendance every couple of hours, tells you what changed ("DBMS · Mon 1 Dec: present ×2"), warns you when a subject drops below target, and picks up a new semester by itself. The password is never stored. ([database/README.md](database/README.md), part 9)
+- **Planner, one calendar per subject:** past days coloured present / absent / leave; upcoming class days outlined. Tap once to attend, twice to bunk, three times to clear, and see where the percentage lands and how many more you can bunk.
+- **Register:** every class, newest first, grouped by month with the weekday and a mark per class; filter to one subject or to absent days.
+- Exactly how many classes you can **safely miss** or **must attend** to reach your target, riskiest subject first.
+- For subjects Chalkpad doesn't fill in: one-tap **+ / −**, and a **"Did you attend?"** notification after each class (Attended / Missed buttons), counted **by the hour**: a 2-hour lab counts as 2 classes.
 - **Duty leave (DL) and medical leave (ML)** per subject, kept apart from *Attended* as on the college portal: they count as present, so the percentage is (attended + DL + ML) ÷ held.
 - Subjects can opt out of attendance and still count towards the CGPA.
 
@@ -161,6 +192,7 @@ flowchart LR
 ### 🔔 Reminders, badges & notifications
 - **Reminders** before each class, a "Did you attend?" after it, and each morning for what's due, **even with Synora closed** (push notifications; on iPhone, from the home-screen app).
 - **33 badges** in bronze, silver and gold, earning XP and levels, with *Up next* showing what's closest. One notification centre for deadlines, attendance and badges.
+- **Feedback** from inside the app (a mood, problem / idea, message); the team's reply arrives as a notification.
 
 </td>
 </tr>
@@ -168,9 +200,10 @@ flowchart LR
 <td valign="top">
 
 ### 🔐 Accounts that follow you
-- **Sign in with your roll number** (CUIET): your Chalkpad roll number and password are your Synora account. There is no sign-up form: Chalkpad checks the password the first time (with the code it emails), Synora asks your class once, and that one sign-in brings your subjects, attendance syncing, calendar and grade card. The password is reset on Chalkpad, never stored by Synora.
-- Your workspace is saved in **MySQL** and loads on any device. Open the site again and you're straight back in your dashboard.
-- Change your password, **reset it by email**, or delete the account and everything in it.
+- **Sign in with your roll number** (CUIET): your Chalkpad roll number and password are your Synora account. There is no sign-up form: Chalkpad checks the password the first time (with the code it emails), and later sign-ins skip the code. That one sign-in brings your name, course, semester, subjects with credits, attendance, register and grade card. Forgot the password? It's reset on Chalkpad; Synora never stores it.
+- Onboarding is five short steps: **photo** (upload one or use your Chalkpad photo), **you** (read from Chalkpad), **attendance target**, **theme**, done.
+- Your workspace is saved in **MySQL** and loads on any device. Open the site again and you're straight back on Home.
+- Delete the account and everything in it from Settings.
 - A **demo account** with a full semester of sample data, one click from the sign-in page.
 
 </td>
@@ -179,7 +212,8 @@ flowchart LR
 ### 📱 Installable, glassy, light & dark
 - **Install it** like an app (home screen or dock, with step-by-step help on iPhone). It opens instantly and works offline.
 - A frosted-glass, iOS-style look in two hand-tuned themes, with a floating tab bar on phones.
-- A *Get started* checklist, a short **tour** on first sign-in, and friendly illustrations whenever a page is empty.
+- **Home puts attendance first:** an overall ring, every subject riskiest first ("Can bunk 6", "Attend 3 in a row"), then today's classes marked *Safe to skip* or *Don't skip*, and tasks only when some are due.
+- A short **tour** on first sign-in, and friendly illustrations whenever a page is empty. On phones the tab bar is Home · Attendance · Timetable · Tasks · More.
 - Loads fast: each page is fetched on demand (the first visit downloads about a quarter of the code).
 
 </td>
@@ -190,7 +224,9 @@ flowchart LR
 
 ## ✦ A tour of the app
 
-The screens below come from the live app, signed in to the demo account.
+The screens below come from the live app, signed in to the demo account. They were taken in October
+2026, before the December redesign of Home, Attendance and Tasks; the [live site](https://synora-v1.vercel.app/)
+shows the current look.
 
 <table>
 <tr>
@@ -375,36 +411,35 @@ The screens below come from the live app, signed in to the demo account.
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "primaryColor": "#EEF2EF", "primaryTextColor": "#22252B", "primaryBorderColor": "#53655C", "lineColor": "#8A968F", "edgeLabelBackground": "#FFFFFF"}}}%%
 flowchart LR
-    A["1 · Create your account<br/><sub>name, username, email, password</sub>"] --> B["2 · Make Synora yours<br/><sub>avatar · program · subjects & credits ·<br/>attendance target · theme</sub>"] --> C["3 · Start with a clear week<br/><sub>dashboard, tasks, timetable,<br/>CGPA & attendance, all connected</sub>"]
+    A["1 · Sign in with your roll number<br/><sub>Chalkpad password + the emailed code,<br/>first time only</sub>"] --> B["2 · Make Synora yours<br/><sub>photo · your details from Chalkpad ·<br/>attendance target · theme</sub>"] --> C["3 · Everything is already there<br/><sub>attendance, register, timetable,<br/>subjects & grade card, kept in sync</sub>"]
     classDef step fill:#EEF2EF,stroke:#53655C,color:#22252B
     class A,B,C step
 ```
 
-1. **Create your account.** It is stored in the database, so it works on every device.
-2. **Make Synora yours.** A six-step onboarding: avatar (12 illustrations or initials), program and semester, subjects with credits, attendance target, theme, done.
-3. **Start with a clear week.** Every page reads from the same subject list, so nothing has to be typed twice.
+1. **Sign in with your roll number.** Chalkpad checks the password (and, the first time, the code it emails). The account is stored in the database, so it works on every device.
+2. **Make Synora yours.** Five short steps: photo, your details (course, semester and subjects come from Chalkpad, nothing to type), attendance target, theme, done.
+3. **Everything is already there.** Attendance, the register, the grade card and a timetable learned from the register; every page reads from the same subject list, so nothing has to be typed twice.
 
 ### Pages & routes
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "primaryColor": "#EEF2EF", "primaryTextColor": "#22252B", "primaryBorderColor": "#53655C", "lineColor": "#8A968F", "clusterBkg": "#FAF9F7", "clusterBorder": "#CFD5D8", "titleColor": "#22252B"}}}%%
 flowchart TB
-    L["/ · Landing"] --> SU["/signup"] & LI["/login<br/>+ demo account"]
-    SU --> OB["/onboarding<br/>6 steps"] --> D
-    LI --> D["/dashboard"]
-    LI -.-> FG["/forgot → email →<br/>/reset"]
-    D --> PLAN & ACAD & ACC
-    subgraph PLAN["Planning"]
+    L["/ · Landing"] --> LI["/login<br/>roll number · demo account"]
+    LI -->|"first sign-in"| OB["/onboarding<br/>5 steps"] --> D
+    LI --> D["/dashboard<br/>Home"]
+    D --> ACAD & PLAN & ACC
+    subgraph ACAD["Main"]
         direction TB
-        T["/tasks"] ~~~ C["/calendar"] ~~~ TT["/timetable"] ~~~ N["/notes"] ~~~ F["/focus"]
+        AT["/attendance"] ~~~ TT["/timetable"] ~~~ G["/cgpa"]
     end
-    subgraph ACAD["Academics"]
+    subgraph PLAN["Study"]
         direction TB
-        G["/cgpa"] ~~~ AT["/attendance"] ~~~ AC["/achievements"]
+        T["/tasks"] ~~~ C["/calendar"] ~~~ N["/notes"] ~~~ F["/focus"] ~~~ AC["/achievements"]
     end
     subgraph ACC["Account"]
         direction TB
-        NO["/notifications"] ~~~ SE["/settings"]
+        NO["/notifications"] ~~~ SE["/settings"] ~~~ FB["/feedback"]
     end
     classDef entry fill:#22252B,stroke:#22252B,color:#EDEFF1
     classDef hub fill:#53655C,stroke:#43524A,color:#FFFFFF
@@ -413,7 +448,8 @@ flowchart TB
 ```
 
 Opening the site while signed in skips the landing and sign-in pages and goes straight to
-`/dashboard`. Any unknown URL redirects to `/`. Old links from the first, vanilla version
+`/dashboard`. `/signup` and `/forgot` now lead to `/login` (accounts are made by signing in with a roll
+number, and passwords are reset on Chalkpad). Any unknown URL redirects to `/`. Old links from the first, vanilla version
 (`/app/dashboard.html` and so on) permanently redirect to their new routes.
 
 ---
@@ -422,7 +458,9 @@ Opening the site while signed in skips the landing and sign-in pages and goes st
 
 Synora is a React single-page app with a small Express API next to it. On the live site both run
 on **Vercel**: the app as a static build, the API as a serverless function. The data lives in a
-**MySQL** database on **TiDB Cloud** (MySQL-compatible, free Starter plan).
+**MySQL** database on **TiDB Cloud** (MySQL-compatible, free Starter plan). The API talks to the
+college portal (**Chalkpad**) through its mobile API, either directly or through a small relay on a
+home connection when the portal's firewall turns Vercel's servers away.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "primaryColor": "#EEF2EF", "primaryTextColor": "#22252B", "primaryBorderColor": "#53655C", "lineColor": "#8A968F", "clusterBkg": "#FAF9F7", "clusterBorder": "#CFD5D8", "titleColor": "#22252B", "edgeLabelBackground": "#FFFFFF"}}}%%
@@ -442,13 +480,17 @@ flowchart LR
     end
     subgraph TIDB["TiDB Cloud (Singapore)"]
         direction TB
-        DB[("MySQL · synora<br/>20 tables")]
+        DB[("MySQL · synora<br/>25 tables")]
         WB["MySQL Workbench"]
     end
+    CP[["Chalkpad<br/>college portal"]]
+    RL["Home relay<br/>(optional)"]
     UI -->|"loaded from"| CDN
-    UI -->|"/api/login · /api/signup"| FN
+    UI -->|"/api/auth/roll · /api/login"| FN
     SY -->|"PUT /api/data"| FN
     FN -->|"mysql2 pool · TLS"| DB
+    FN -->|"sign-in · sync every 2 h"| CP
+    FN -.->|"sealed, when blocked"| RL -.-> CP
     WB -.->|"TLS"| DB
     classDef dark fill:#22252B,stroke:#22252B,color:#EDEFF1
     classDef data fill:#F6F0EC,stroke:#B09F95,color:#22252B
@@ -462,12 +504,18 @@ flowchart LR
 | **Framework-free logic** | Tasks, grades, attendance maths, notifications & achievements engine, auth | `src/lib/` |
 | **Store** | `localStorage` is the working copy. `useStore()` re-renders pages on every write (`useSyncExternalStore`) | `src/lib/storage.js` |
 | **Sync** | Sends only what changed (items added, edited, deleted) and re-loads changes from other devices | `src/lib/sync.js` |
-| **API** | Express routes for sign-up, sign-in, sign-out, password change / reset, account deletion, saving / loading data | `server/app.js` |
+| **API** | Express routes for sign-in, sign-out, account deletion, saving / loading data, contact and feedback | `server/app.js` |
+| **Roll-number sign-in** | Chalkpad checks the password (+ OTP the first time); creates or opens the account | `server/rollAuth.js` |
+| **Chalkpad sync** | Talks to the portal's mobile API, seals the session (AES-256-GCM), syncs attendance, register, subjects and grade card on a schedule | `server/chalkpad.js`, `server/portal.js` |
+| **Portal relay** | Optional: makes the portal calls from a home machine, HMAC-signed and end-to-end sealed | `relay/` |
+| **Feedback** | In-app feedback, pushed to the admins and answered from Settings | `server/feedback.js` |
 | **Self-upgrading schema** | Adds new tables and columns to an existing database on the first request after a deploy | `server/migrate.js` |
 | **Serverless entry** | Runs the same Express app as a Vercel function | `api/index.js` |
-| **Database** | 20 MySQL tables (19 per-account + contact messages) | `database/schema.sql` |
-| **Push** | Stores push subscriptions; a scheduled call sends class and due-today reminders | `server/push.js` |
-| **Timetable scan** | Sends a timetable photo or PDF to Google Gemini (or Claude) and returns the classes it lists | `server/scan.js` |
+| **Database** | 25 MySQL tables (20 per-account, 5 shared) | `database/schema.sql` |
+| **Push** | Stores push subscriptions; a scheduled call sends class, due-today and low-attendance reminders and runs the Chalkpad sync | `server/push.js` |
+| **Timetable PDF** | Reads the college's class-wise timetable PDF in the browser (pdf.js, no AI) | `src/lib/ascTimetable.js` |
+| **Learned schedule** | Works out each subject's week from the Chalkpad register | `src/lib/schedule.js` |
+| **Timetable scan** | Sends a timetable photo or other PDF to Google Gemini (or Claude) and returns the classes it lists | `server/scan.js` |
 | **Offline & install** | Web app manifest and a service worker that caches the app shell | `public/sw.js` |
 
 ### Every change, saved twice
@@ -512,7 +560,47 @@ sequenceDiagram
   reached at all, the changes wait in the browser and upload as soon as it can be, with no need to sign in
   again.
 
-### Signing in, and the password that never leaves the browser
+### Signing in with a roll number
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "actorBkg": "#EEF2EF", "actorBorder": "#53655C", "actorTextColor": "#22252B", "actorLineColor": "#8A968F", "signalColor": "#53655C", "signalTextColor": "#22252B", "noteBkgColor": "#F6F0EC", "noteBorderColor": "#B09F95", "noteTextColor": "#22252B", "labelBoxBkgColor": "#EEF2EF", "labelBoxBorderColor": "#53655C", "labelTextColor": "#22252B", "loopTextColor": "#22252B"}}}%%
+sequenceDiagram
+    participant S as Student
+    participant B as Browser
+    participant A as API
+    participant C as Chalkpad
+    participant D as MySQL
+    rect rgb(250, 249, 247)
+    S->>B: roll number + Chalkpad password
+    B->>A: POST /api/auth/roll (password, and key = PBKDF2(password))
+    alt seen before and the key matches portal_key_hash
+        A->>D: open the account
+        A-->>B: token + workspace (no OTP)
+    else first time
+        A->>C: mobile login
+        C-->>S: emails a 4-digit code
+        S->>B: the code
+        B->>A: POST /api/auth/roll/otp
+        A->>C: verify the code, save the session
+        A->>D: create the account (username = roll number), seal and store the portal session
+        A-->>B: token + workspace
+    end
+    A->>C: read details, subjects, attendance, register, grade card
+    end
+```
+
+- The Chalkpad password is used for that one call and never stored. Synora keeps only
+  `bcrypt(key)` (so later sign-ins skip the OTP) and the portal's session, sealed with AES-256-GCM under
+  a server secret (`PORTAL_SECRET`).
+- From Chalkpad's details Synora keeps the roll number, name, course line, semester, subject list and
+  (if you ask) the photo. Parents' details, addresses and phone numbers are dropped on the spot.
+- A scheduled job syncs every linked account every 2 hours, 7 am to 8 pm IST, in small batches. If
+  Chalkpad ends the session you're asked to reconnect in place (a notification opens the dialog); if the
+  portal's firewall blocks the request, the link is kept and retried later.
+- Limits: 5 Chalkpad sign-ins per roll number per 15 minutes; per address, 400 attempts per 10 minutes
+  (a whole class often shares one Wi-Fi address).
+
+### The key that never leaves the browser
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, -apple-system, Segoe UI, sans-serif", "actorBkg": "#EEF2EF", "actorBorder": "#53655C", "actorTextColor": "#22252B", "actorLineColor": "#8A968F", "signalColor": "#53655C", "signalTextColor": "#22252B", "noteBkgColor": "#F6F0EC", "noteBorderColor": "#B09F95", "noteTextColor": "#22252B", "labelBoxBkgColor": "#EEF2EF", "labelBoxBorderColor": "#53655C", "labelTextColor": "#22252B", "loopTextColor": "#22252B"}}}%%
@@ -551,9 +639,8 @@ sequenceDiagram
   sign-in uploads them.
 - Each browser session token is tied to its account, and the API refuses (`409`) a save addressed to a
   different account.
-- **Forgot your password?** `/forgot` emails a one-time link (via Brevo) that expires after 30
-  minutes. Only a SHA-256 hash of the link's token is stored, and using it signs out every device.
-  The page never says whether an account exists.
+- **Older username accounts** (from before roll-number sign-in) keep this flow, and can still
+  change their password in Settings. The shared demo account signs in this way too.
 - **Auto-connect:** while someone is signed in without a database session (a cold start, the
   database powered off, an expired token), the app retries on load, every 30 seconds, and when the tab
   comes back into view. It links the account the moment it can.
@@ -562,10 +649,12 @@ sequenceDiagram
 
 ## ✦ The database
 
-Twenty tables in a database called `synora`. Nineteen hold the accounts and their workspaces: every
+Twenty-five tables in a database called `synora`. Twenty hold the accounts and their workspaces: every
 row belongs to a user (`user_id`), and deleting an account deletes everything it owns (`ON DELETE
-CASCADE`). The twentieth, `contact_messages`, stores what people send through the landing page's
-*Get in Touch* form. New tables and columns reach an existing database by themselves: the API adds
+CASCADE`). Five are shared: `contact_messages` (the landing page's *Get in Touch* form), `feedback`
+(in-app feedback; kept without the name if the account is deleted), and three for Chalkpad sign-in:
+`portal_signins` (a sign-in waiting for its OTP, sealed, at most an hour), `portal_attempts` (the
+per-roll limit) and `portal_session_ends` (how long portal sessions last, with no user attached). New tables and columns reach an existing database by themselves: the API adds
 whatever is missing on its first request after a deploy (`server/migrate.js`). Full setup guide (TiDB Cloud →
 MySQL Workbench → Vercel): **[`database/README.md`](database/README.md)**.
 
@@ -587,6 +676,8 @@ erDiagram
     users ||--o{ attachments : "attaches files"
     users ||--o{ push_subscriptions : "gets pushes on"
     users ||--o{ push_sent : "was reminded"
+    users ||--o| portal_links : "linked to Chalkpad"
+    users |o--o{ feedback : "sends"
     subjects ||--o{ timetable_classes : "scheduled as"
     subjects ||--o{ attendance : "tracked in"
     subjects ||--o{ grades : "graded in"
@@ -597,7 +688,9 @@ erDiagram
         varchar first_name
         varchar last_name
         varchar email
+        varchar roll_no UK "college roll number"
         char password_hash "bcrypt"
+        char portal_key_hash "bcrypt, skips the OTP"
         datetime created_at
     }
     sessions {
@@ -608,8 +701,10 @@ erDiagram
     profiles {
         int user_id PK, FK
         enum avatar_type
+        mediumtext avatar_photo "256 px JPEG"
         varchar program
         varchar semester
+        varchar class_name "e.g. CSE-AIML 3G3"
         tinyint target_attendance
         enum appearance "light / dark"
         boolean onboarded
@@ -662,7 +757,10 @@ erDiagram
         varchar id PK
         varchar subject_id FK
         int total
-        int attended "CHECK attended ≤ total"
+        int attended
+        smallint dl "duty leave"
+        smallint ml "medical leave"
+        datetime synced_at "from Chalkpad"
     }
     grades {
         int user_id PK, FK
@@ -726,6 +824,26 @@ erDiagram
         int user_id PK, FK
         varchar key PK "class:<id>:<date>"
         datetime sent_at
+    }
+    portal_links {
+        int user_id PK, FK
+        varchar roll_no
+        enum state "pending / active / expired"
+        text session_data "AES-256-GCM sealed"
+        json subject_map "portal code → subject"
+        json register "every class held"
+        json grade_card
+        json student "course, semester, subjects"
+        datetime next_sync_at
+    }
+    feedback {
+        int id PK
+        int user_id FK "SET NULL on delete"
+        enum kind "problem / idea / other"
+        tinyint mood "1 … 5"
+        text message
+        enum status "new / seen / done"
+        text reply
     }
     contact_messages {
         int id PK
@@ -825,9 +943,11 @@ tokens (`--glass-*` and `--app-ambient` in `tokens.css`):
 | **Hosting** | Vercel (Singapore region, next to the database): static build, serverless API, Web Analytics |
 | **Email** | Brevo's transactional API, for password-reset links (one `fetch`, no SDK) |
 | **Quality** | ESLint (React hooks rules) and a GitHub Actions check (lint + build) on every push |
-| **AI** | Google Gemini (free tier) or Claude reads timetable photos and PDFs, server-side |
+| **College portal** | Chalkpad's mobile API (sign-in, attendance, register, subjects, grade card), sessions sealed with AES-256-GCM; optional home relay (`relay/`) |
+| **PDF** | `pdfjs-dist` reads the college's timetable PDF in the browser, loaded only when needed |
+| **AI** | Google Gemini (free tier) or Claude reads timetable photos and other PDFs, server-side |
 | **Push** | Web Push with VAPID (`web-push`), scheduled every minute by cron-job.org (GitHub Actions and Vercel cron as backstops) |
-| **Runtime dependencies** | `react`, `react-dom`, `react-router` in the app, and `express`, `mysql2`, `bcryptjs`, `web-push` in the API. Nothing else. |
+| **Runtime dependencies** | `react`, `react-dom`, `react-router`, `pdfjs-dist` in the app, and `express`, `mysql2`, `bcryptjs`, `web-push` in the API. Nothing else. |
 
 ---
 
@@ -845,13 +965,20 @@ Synora/
 ├── api/
 │   └── index.js            # Vercel serverless function → server/app.js
 ├── server/                 # The API
-│   ├── app.js              # Routes: health, signup, login, logout, password, account, data
+│   ├── app.js              # Routes: health, sign-in, logout, account, data, portal, contact, feedback
+│   ├── rollAuth.js         # Roll-number sign-in, checked by Chalkpad
+│   ├── chalkpad.js         # Chalkpad mobile API client + parsers (direct or via the relay)
+│   ├── portal.js           # Link, sync and reconnect; the scheduled sync of every account
+│   ├── push.js             # Web Push reminders and attendance alerts
+│   ├── scan.js             # Timetable from a photo (Gemini / Claude)
+│   ├── feedback.js         # In-app feedback and the admins' inbox
 │   ├── collections.js      # The app's collections ⇄ table rows
 │   ├── migrate.js          # Adds new tables / columns to an existing database
 │   ├── db.js               # MySQL pool (TLS for the cloud), transactions
 │   └── index.js            # Runs the API locally (npm run server)
+├── relay/                  # Optional home relay for the portal's firewall (see relay/README.md)
 ├── database/
-│   ├── schema.sql          # Creates the `synora` database and its 20 tables
+│   ├── schema.sql          # Creates the `synora` database and its 25 tables
 │   ├── local-user.sql      # The API's login on a local MySQL
 │   ├── queries.sql         # Ready-made queries for MySQL Workbench
 │   └── README.md           # Setup guide: TiDB Cloud, Workbench, Vercel
@@ -887,8 +1014,9 @@ npm run dev            # http://localhost:5173
 Or run **`./start.sh`** (macOS / Linux) or double-click **`start.bat`** (Windows). It installs what's
 missing, starts everything and opens the browser.
 
-> **Try it:** click **Create account** for the full onboarding, or **Sign in → Use the demo account**
-> for a workspace already full of a semester's tasks, grades, attendance and notes.
+> **Try it:** **Sign in → Use the demo account** for a workspace already full of a semester's tasks,
+> grades, attendance and notes. Signing in with a roll number needs the API, a database and
+> `PORTAL_SECRET` (see below).
 
 **With a database:** without one, the app runs on browser storage alone. To save to MySQL while
 developing, create `server/.env` (pointing at the cloud database, or a local MySQL set up with
@@ -918,13 +1046,16 @@ The live site deploys automatically from `main` on **Vercel**.
 - Password-reset emails need `BREVO_API_KEY` and `MAIL_FROM` (a sender verified in Brevo). Without them, *Forgot password?* says email isn't set up yet. See [`database/README.md`](database/README.md#6-password-reset-emails-brevo).
 - Push reminders need `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET` in Vercel, and the same `CRON_SECRET` in an every-minute [cron-job.org](https://cron-job.org) job (GitHub's `.github/workflows/push-tick.yml` and Vercel's daily cron are backstops). See [part 7](database/README.md#7-push-reminders-with-synora-closed).
 - Timetable scanning needs `GEMINI_API_KEY` (free, from Google AI Studio) or `ANTHROPIC_API_KEY`. See [part 8](database/README.md#8-timetable-from-a-photo-gemini-free).
+- Roll-number sign-in and Chalkpad sync need `PORTAL_SECRET` (it seals the stored portal sessions: keep it, or every link has to be made again). See [part 9](database/README.md#9-attendance-from-the-college-portal-chalkpad).
+- If the portal's firewall turns Vercel away, run the relay at home and set `PORTAL_RELAY_URL` and `PORTAL_RELAY_SECRET` (the relay must run the same version as the site). See [`relay/README.md`](relay/README.md).
+- `SYNORA_ADMINS` (comma-separated roll numbers) shows the *Synora status* card and the feedback inbox in Settings.
 - Every one of these is optional: without its keys a feature says it isn't set up, and everything else works.
 - Until those variables are set, `/api/health` answers *no database* and the site runs on browser storage.
 - Security headers on every response:
   - a strict **Content-Security-Policy** (scripts only from the site itself);
   - `X-Frame-Options: DENY` (no clickjacking);
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy` and `Permissions-Policy`.
-- Sign-ups are capped per address and for the whole site per hour.
+- Sign-ins are capped per address (400 per 10 minutes) and per roll number (5 Chalkpad sign-ins per 15 minutes); new accounts at 600 an hour site-wide.
 
 ---
 
@@ -933,6 +1064,26 @@ The live site deploys automatically from `main` on **Vercel**.
 <details>
 <summary><b>Is Synora free?</b></summary>
 <br>Yes. No paid tier, no trial, no ads, nothing locked behind an upgrade.
+</details>
+
+<details>
+<summary><b>Who can sign in?</b></summary>
+<br>Any CUIET student with a Chalkpad account, in any stream and semester: Synora reads the course,
+semester and subjects from Chalkpad. Anyone else can look around with the demo account.
+</details>
+
+<details>
+<summary><b>Does Synora keep my Chalkpad password?</b></summary>
+<br>No. It is used to sign in to Chalkpad and then forgotten. Synora keeps a bcrypt hash of a key made
+from it (so the next sign-in needs no OTP) and the portal's session, encrypted. Personal details such as
+parents' contacts and addresses are never saved.
+</details>
+
+<details>
+<summary><b>My attendance hasn't updated.</b></summary>
+<br>Synora syncs every couple of hours during the day, and <b>Sync now</b> on Attendance asks straight
+away. If Chalkpad ended the session, Attendance asks you to reconnect; if the portal itself isn't
+answering, Synora keeps your numbers and tries again later.
 </details>
 
 <details>
@@ -963,8 +1114,8 @@ offline from its own copy.
 
 <details>
 <summary><b>I forgot my password.</b></summary>
-<br>Use <b>Forgot password?</b> on the sign-in page. If the account has an email address, a link to set a
-new password arrives within a minute and works for 30 minutes.
+<br>Your password is your Chalkpad password, so reset it on Chalkpad (the college app or website), then
+sign in to Synora with the new one.
 </details>
 
 <details>
@@ -990,6 +1141,10 @@ database is back, without asking you to sign in again.
 - [x] **Semesters, focus timer, ⌘K search, Markdown notes, installable app**
 - [x] **Push reminders** that arrive with the app closed (Web Push)
 - [x] **Attachments, timetable from a photo, what-if grades, first-run tour, glass design**
+- [x] **Chalkpad:** roll-number sign-in, attendance sync, register, grade card, every stream
+- [x] **Timetable from the college PDF**, and learned from the register
+- [x] **Bunk planner, holiday planner, attendance-first Home, in-app feedback**
+- [ ] **New screenshots** of the December redesign
 - [ ] **Syllabus tracker:** topic-by-topic progress inside each subject
 - [ ] **Contact form delivery:** send *Get in touch* messages by email
 - [ ] **Data export:** download your whole workspace as a file
